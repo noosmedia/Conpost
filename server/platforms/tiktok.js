@@ -1,5 +1,6 @@
 // TikTok – Login Kit + Content Posting API v2 (Direct Post)
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import { request, form, poll, PlatformError } from './http.js';
 
 const API = 'https://open.tiktokapis.com/v2';
@@ -18,10 +19,14 @@ async function call(url, { method = 'POST', token, body, query } = {}) {
   const d = res.data || {};
   if (d.error && d.error.code && d.error.code !== 'ok') {
     const msg = d.error.message || d.error.code;
-    throw new PlatformError(`TikTok: ${msg}`, { authExpired: d.error.code === 'access_token_invalid', code: d.error.code });
+    throw new PlatformError(`TikTok (${url.replace(API, '')}): ${msg} [${d.error.code}${d.error.log_id ? `, log_id ${d.error.log_id}` : ''}]`, { authExpired: d.error.code === 'access_token_invalid', code: d.error.code });
   }
   return d.data ?? d;
 }
+
+// Die Token-Schnittstelle von TikTok lehnt „charset=UTF-8“ im Content-Type ab (invalid_request);
+// fetch hängt das bei URLSearchParams automatisch an. Darum als Text mit eigenem Kopf senden.
+const tokenBody = (obj) => ({ body: form(obj).toString(), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Cache-Control': 'no-cache' } });
 
 const tokenOf = (ctx) => ctx.credentials.access_token;
 
@@ -32,21 +37,27 @@ function pickPrivacy(options, wanted) {
 }
 
 export default {
-  authUrl({ app, redirectUri, state }) {
+  // TikTok-Desktop-Anmeldung (Weiterleitung an 127.0.0.1) verlangt PKCE,
+  // und zwar abweichend vom Standard mit hex-kodiertem SHA256 als code_challenge.
+  authUrl({ app, redirectUri, state, codeVerifier }) {
     const u = new URL('https://www.tiktok.com/v2/auth/authorize/');
-    u.search = new URLSearchParams({ client_key: app.client_id, scope: SCOPES.join(','), response_type: 'code', redirect_uri: redirectUri, state }).toString();
+    const params = { client_key: app.client_id, scope: SCOPES.join(','), response_type: 'code', redirect_uri: redirectUri, state };
+    if (codeVerifier) Object.assign(params, { code_challenge: crypto.createHash('sha256').update(codeVerifier).digest('hex'), code_challenge_method: 'S256' });
+    u.search = new URLSearchParams(params).toString();
     return u.toString();
   },
 
-  async exchange({ app, code, redirectUri }) {
-    const r = (await request(`${API}/oauth/token/`, { method: 'POST', body: form({ client_key: app.client_id, client_secret: app.client_secret, code, grant_type: 'authorization_code', redirect_uri: redirectUri }) })).data;
-    if (r.error && r.error !== 'ok' && !r.access_token) throw new PlatformError(`TikTok: ${r.error_description || r.error}`);
+  async exchange({ app, code, redirectUri, codeVerifier }) {
+    const body = { client_key: app.client_id, client_secret: app.client_secret, code, grant_type: 'authorization_code', redirect_uri: redirectUri };
+    if (codeVerifier) body.code_verifier = codeVerifier;
+    const r = (await request(`${API}/oauth/token/`, { method: 'POST', ...tokenBody(body) })).data;
+    if (r.error && r.error !== 'ok' && !r.access_token) throw new PlatformError(`TikTok (Token): ${r.error_description || r.error} [${r.error}${r.log_id ? `, log_id ${r.log_id}` : ''}]`);
     return { credentials: { access_token: r.access_token, refresh_token: r.refresh_token, open_id: r.open_id }, expires: Date.now() + (r.expires_in || 86400) * 1000 };
   },
 
   async refresh({ app, credentials }) {
     if (!credentials.refresh_token) return null;
-    const r = (await request(`${API}/oauth/token/`, { method: 'POST', body: form({ client_key: app.client_id, client_secret: app.client_secret, grant_type: 'refresh_token', refresh_token: credentials.refresh_token }) })).data;
+    const r = (await request(`${API}/oauth/token/`, { method: 'POST', ...tokenBody({ client_key: app.client_id, client_secret: app.client_secret, grant_type: 'refresh_token', refresh_token: credentials.refresh_token }) })).data;
     if (!r.access_token) throw new PlatformError(`TikTok: ${r.error_description || 'Erneuern fehlgeschlagen'}`, { authExpired: true });
     return { credentials: { access_token: r.access_token, refresh_token: r.refresh_token || credentials.refresh_token }, expires: Date.now() + (r.expires_in || 86400) * 1000 };
   },

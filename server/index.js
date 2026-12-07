@@ -399,7 +399,7 @@ async function startOAuth(platform) {
   const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
   pendingAuth.set(state, { platform, verifier, at: Date.now() });
   for (const [k, v] of pendingAuth) if (Date.now() - v.at > 30 * 60000) pendingAuth.delete(k);
-  return { url: ad.authUrl({ app: getApp(platform), redirectUri: redirectUri(platform), state, codeChallenge: challenge }) };
+  return { url: ad.authUrl({ app: getApp(platform), redirectUri: redirectUri(platform), state, codeChallenge: challenge, codeVerifier: verifier }) };
 }
 
 function storeAccounts(platform, list, baseCredentials, expires) {
