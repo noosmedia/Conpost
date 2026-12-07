@@ -8,8 +8,11 @@ import { store, loadAccounts, loadPlatforms, platform, activeAccounts } from '..
 const VIDEO_FORMATS = ['reel', 'short', 'video'];
 const PRIVACY = {
   youtube: [['public', 'Öffentlich'], ['unlisted', 'Nicht gelistet'], ['private', 'Privat']],
-  tiktok: [['PUBLIC_TO_EVERYONE', 'Öffentlich'], ['MUTUAL_FOLLOW_FRIENDS', 'Freunde'], ['FOLLOWER_OF_CREATOR', 'Follower'], ['SELF_ONLY', 'Nur ich']],
 };
+// TikTok: Bezeichnungen der Sichtbarkeiten (angeboten werden nur die, die TikTok für das Konto meldet)
+const TT_PRIVACY = { PUBLIC_TO_EVERYONE: 'Alle', MUTUAL_FOLLOW_FRIENDS: 'Freunde', FOLLOWER_OF_CREATOR: 'Follower', SELF_ONLY: 'Nur ich' };
+const TT_MUSIC = 'https://www.tiktok.com/legal/page/global/music-usage-confirmation/en';
+const TT_BC = 'https://www.tiktok.com/legal/page/global/bc-policy/en';
 
 function defaultFormat(p, media) {
   const fm = p.formats;
@@ -33,7 +36,7 @@ export async function openComposer(opts = {}) {
   const st = {
     id: null, title: '', caption: '', hashtags: store.state?.settings?.defaultHashtags || '', first_comment: '', link: '',
     media: [], overrides: {}, targets: new Map(), published: new Map(), status: 'draft', scheduled_at: null,
-    preview: null, showOverrides: false, overrideTab: null, problems: {}, prevCaption: null, boards: {},
+    preview: null, showOverrides: false, overrideTab: null, problems: {}, prevCaption: null, boards: {}, tt: {},
   };
 
   // vorhandenen Beitrag laden
@@ -82,7 +85,7 @@ export async function openComposer(opts = {}) {
     title: isEdit ? 'Beitrag bearbeiten' : 'Beitrag erstellen',
     size: 'xwide',
     body: '<div class="cmp"></div>',
-    foot: `<div class="left row small-t muted cmp-foot-info"></div>
+    foot: `<div class="left row small-t muted cmp-foot-info"></div><div class="small-t muted cmp-foot-tt"></div>
       <button class="btn" data-a="draft">${icon('save')}<span>Als Entwurf</span></button>
       <button class="btn" data-a="queue">${icon('queue')}<span>In Warteschlange</span></button>
       <button class="btn cool" data-a="schedule">${icon('calendar')}<span>Planen</span></button>
@@ -171,6 +174,60 @@ export async function openComposer(opts = {}) {
     return st.boards[acc.id];
   }
 
+  // TikTok: Konto-Infos frisch beim Öffnen holen (Name, erlaubte Sichtbarkeiten, gesperrte Interaktionen)
+  async function loadTikTok(acc) {
+    if (st.tt[acc.id]) return;
+    st.tt[acc.id] = 'loading';
+    try { st.tt[acc.id] = await api(`/api/accounts/${acc.id}/tiktok-info`); }
+    catch (e) { st.tt[acc.id] = { blocked: true, error: e.message }; }
+    renderTargets(); renderFootNote(); validate();
+  }
+
+  function tiktokPanel(id, t) {
+    const info = st.tt[id];
+    if (!info || info === 'loading') return `<div class="cmp-tt muted small-t">TikTok-Konto wird abgefragt …</div>`;
+    if (info.blocked) return `<div class="cmp-tt"><div class="notice warn">${icon('alert')}<div>${esc(info.error || 'TikTok erlaubt gerade keinen Beitrag.')}</div></div></div>`;
+    const o = t.options;
+    const photo = !st.media.some((x) => x.type === 'video') && st.media.some((x) => x.type === 'image');
+    const bc = o.commercial && o.brand_content;
+    const opts = (info.privacy_level_options || []).map((v) => {
+      const off = bc && v === 'SELF_ONLY';
+      return `<option value="${v}" ${o.privacy === v ? 'selected' : ''} ${off ? 'disabled' : ''}>${esc(TT_PRIVACY[v] || v)}${off ? ' (bei Markeninhalt nicht möglich)' : ''}</option>`;
+    }).join('');
+    const box = (key, label, disabled, why) => `<label class="check ${disabled ? 'is-off' : ''}" ${disabled ? `data-tip="${esc(why)}"` : ''}><input type="checkbox" class="cmp-tt-opt" data-acc="${id}" data-opt="${key}" ${o[key] && !disabled ? 'checked' : ''} ${disabled ? 'disabled' : ''}> ${label}</label>`;
+    const label = o.commercial ? (o.brand_content ? 'Dein Beitrag wird als „Bezahlte Partnerschaft“ gekennzeichnet.' : o.brand_organic ? 'Dein Beitrag wird als „Werbeinhalt“ gekennzeichnet.' : '') : '';
+    return `<div class="cmp-tt">
+      <div class="cmp-tt-row"><span class="muted small-t">Wird gepostet auf TikTok-Konto</span> <b>${esc(info.nickname || info.username || '')}</b></div>
+      <div class="cmp-tt-row"><label class="small-t">Wer darf das sehen?</label>
+        <select class="select cmp-tt-sel" data-acc="${id}" data-opt="privacy" style="height:32px;max-width:220px">
+          <option value="" ${o.privacy ? '' : 'selected'} disabled>Sichtbarkeit wählen …</option>${opts}</select></div>
+      <div class="cmp-tt-row">
+        ${box('allow_comment', 'Kommentare erlauben', info.comment_disabled, 'In deinen TikTok-Einstellungen sind Kommentare ausgeschaltet')}
+        ${photo ? '' : box('allow_duet', 'Duett erlauben', info.duet_disabled, 'In deinen TikTok-Einstellungen ist Duett ausgeschaltet')}
+        ${photo ? '' : box('allow_stitch', 'Stitch erlauben', info.stitch_disabled, 'In deinen TikTok-Einstellungen ist Stitch ausgeschaltet')}
+      </div>
+      <label class="row cmp-tt-row"><span class="grow small-t"><b>Inhalt kennzeichnen</b><span class="muted block">Gib an, ob dieser Inhalt dich selbst, eine Marke, ein Produkt oder eine Dienstleistung bewirbt.</span></span>
+        <span class="switch"><input type="checkbox" class="cmp-tt-opt" data-acc="${id}" data-opt="commercial" ${o.commercial ? 'checked' : ''}><span></span></span></label>
+      ${o.commercial ? `<div class="cmp-tt-row cmp-tt-sub">
+        ${box('brand_organic', 'Eigene Marke – du bewirbst dich selbst oder dein eigenes Unternehmen', false)}
+        ${box('brand_content', 'Markeninhalt – du bewirbst eine fremde Marke oder einen Dritten', o.privacy === 'SELF_ONLY', 'Markeninhalte können nicht auf „Nur ich“ gestellt werden')}
+        ${label ? `<span class="small-t muted block">${label}</span>` : `<span class="small-t warn-t block">Bitte mindestens eine Option wählen.</span>`}
+      </div>` : ''}
+      <div class="small-t muted cmp-tt-note">${icon('info')}<span>Nach dem Veröffentlichen kann es einige Minuten dauern, bis der Beitrag in deinem TikTok-Profil zu sehen ist.</span></div>
+    </div>`;
+  }
+
+  // Hinweis vor dem Veröffentlichen-Knopf (TikTok-Pflicht)
+  function renderFootNote() {
+    const el = m.el.querySelector('.cmp-foot-tt');
+    const ids = [...st.targets.keys()].filter((id) => accounts.find((x) => x.id === id)?.platform === 'tiktok');
+    if (!ids.length) { el.innerHTML = ''; return; }
+    const bc = ids.some((id) => { const o = st.targets.get(id).options; return o.commercial && o.brand_content; });
+    el.innerHTML = bc
+      ? `Mit dem Veröffentlichen auf TikTok stimmst du der <a href="${TT_BC}" target="_blank">Richtlinie für Markeninhalte</a> und der <a href="${TT_MUSIC}" target="_blank">Musiknutzungsbestätigung</a> von TikTok zu.`
+      : `Mit dem Veröffentlichen auf TikTok stimmst du der <a href="${TT_MUSIC}" target="_blank">Musiknutzungsbestätigung</a> von TikTok zu.`;
+  }
+
   function renderTargets() {
     const box = $('.cmp-targets');
     const rows = [...st.targets.entries()].map(([id, t]) => {
@@ -186,6 +243,7 @@ export async function openComposer(opts = {}) {
           <option value="">${b === 'loading' || !b ? 'Pinnwände laden …' : 'Pinnwand wählen'}</option>
           ${Array.isArray(b) ? b.map((x) => `<option value="${esc(x.id)}" ${t.options.board_id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('') : ''}</select>`;
       }
+      if (a.platform === 'tiktok' && !st.tt[id]) loadTikTok(a);
       if (PRIVACY[a.platform]) {
         const def = a.platform === 'youtube' ? 'public' : 'PUBLIC_TO_EVERYONE';
         extra += `<select class="select cmp-opt" data-acc="${id}" data-opt="privacy" style="height:32px;max-width:160px">
@@ -196,7 +254,7 @@ export async function openComposer(opts = {}) {
         <div class="seg cmp-fmt">${p.formats.map((f) => `<button class="${t.format === f ? 'on' : ''}" data-acc="${id}" data-fmt="${f}">${icon(formats[f]?.icon || 'image')}${esc(formats[f]?.label || f)}</button>`).join('')}</div>
         ${extra}
         ${probs.length ? `<span class="cmp-warn-dot" data-tip="${esc(probs.join(' · '))}">${icon('alert')}</span>` : `<span class="cmp-ok-dot" data-tip="Passt">${icon('check')}</span>`}
-      </div>`;
+      </div>${a.platform === 'tiktok' ? tiktokPanel(id, t) : ''}`;
     }).join('');
     const pubRows = [...st.published.values()].map((t) => `<div class="cmp-target pub">${pf(t.platform, 's')}<b>${esc(t.account_name)}</b>${status('published')}
       ${t.remote_url ? `<a href="${esc(t.remote_url)}" target="_blank" class="small-t">${icon('external')} ansehen</a>` : ''}</div>`).join('');
@@ -213,6 +271,15 @@ export async function openComposer(opts = {}) {
     if (!s) return;
     const t = st.targets.get(Number(s.dataset.acc));
     if (t) { t.options[s.dataset.opt] = s.value; validate(); }
+  });
+  root.addEventListener('change', (e) => {
+    const s = e.target.closest('.cmp-tt-sel, .cmp-tt-opt');
+    if (!s) return;
+    const t = st.targets.get(Number(s.dataset.acc));
+    if (!t) return;
+    t.options[s.dataset.opt] = s.type === 'checkbox' ? s.checked : s.value;
+    if (s.dataset.opt === 'commercial' && !s.checked) { t.options.brand_organic = false; t.options.brand_content = false; }
+    renderTargets(); renderFootNote(); validate();
   });
 
   // ------------------------------------------------------------ Medien
@@ -288,7 +355,7 @@ export async function openComposer(opts = {}) {
         t.format = defaultFormat(p, st.media);
       }
     }
-    renderMedia(); renderTargets(); renderPreview(); validate();
+    renderMedia(); renderTargets(); renderFootNote(); renderPreview(); validate();
   }
 
   async function pickFromLibrary() {
@@ -545,6 +612,15 @@ export async function openComposer(opts = {}) {
   async function save(action, scheduled_at) {
     const body = { ...payload(), action, scheduled_at };
     if (action !== 'draft' && !st.targets.size) { toast('Bitte mindestens einen Kanal auswählen.', 'warn'); return; }
+    if (action !== 'draft') {
+      for (const [id, t] of st.targets) {
+        if (accounts.find((x) => x.id === id)?.platform !== 'tiktok') continue;
+        const info = st.tt[id]; const o = t.options;
+        if (info?.blocked) { toast(`TikTok: ${info.error}`, 'warn', 7000); return; }
+        if (!o.privacy) { toast('TikTok: Bitte die Sichtbarkeit auswählen.', 'warn'); return; }
+        if (o.commercial && !o.brand_organic && !o.brand_content) { toast('TikTok: Bitte angeben, wen der Inhalt bewirbt.', 'warn'); return; }
+      }
+    }
     if (action === 'now' && Object.values(st.problems).some((p) => p.some((x) => !/besser ein senkrechtes/.test(x)))) {
       if (!(await confirmDialog('Es gibt noch Hinweise zu einzelnen Kanälen. Diese Kanäle schlagen dann vermutlich fehl. Trotzdem veröffentlichen?', { ok: 'Trotzdem veröffentlichen' }))) return;
     }
@@ -552,7 +628,9 @@ export async function openComposer(opts = {}) {
     busy(btn, true, 'Speichern …');
     try {
       await api(st.id ? `/api/posts/${st.id}` : '/api/posts', { method: st.id ? 'PUT' : 'POST', body });
-      const msg = { draft: 'Entwurf gespeichert', queue: 'In die Warteschlange gestellt', schedule: `Geplant für ${dateTime(scheduled_at)}`, now: 'Wird jetzt veröffentlicht …' }[action];
+      const hasTT = [...st.targets.keys()].some((id) => accounts.find((x) => x.id === id)?.platform === 'tiktok');
+      const msg = { draft: 'Entwurf gespeichert', queue: 'In die Warteschlange gestellt', schedule: `Geplant für ${dateTime(scheduled_at)}`, now: 'Wird jetzt veröffentlicht …' }[action]
+        + (hasTT && action === 'now' ? ' Bei TikTok kann es einige Minuten dauern, bis der Beitrag im Profil erscheint.' : '');
       toast(msg, 'ok');
       m.close();
       window.conpostRefresh?.();
@@ -586,7 +664,7 @@ export async function openComposer(opts = {}) {
 
   // ------------------------------------------------------------ Start
   const onChange = debounce(() => { renderCounters(); renderPreview(); validate(); }, 120);
-  function renderAll() { renderChannels(); renderTargets(); renderCounters(); renderOverrides(); renderPreview(); validate(); }
+  function renderAll() { renderChannels(); renderTargets(); renderFootNote(); renderCounters(); renderOverrides(); renderPreview(); validate(); }
   renderMedia();
   renderAll();
   footInfo();

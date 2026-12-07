@@ -50,6 +50,12 @@ export function validateTarget(post, target, account, mediaRows) {
   if (p.needsPublicMedia && mediaRows.length && !getSettings().publicBaseUrl && !mediaHostConfigured()) problems.push(`${p.name} braucht für Medien eine Medienablage (Einstellungen → Medienablage)`);
   if (account.platform === 'pinterest' && !J(target.options, {}).board_id) problems.push('Bitte eine Pinterest-Pinnwand wählen');
   if (account.platform === 'youtube' && !(post.title || '').trim()) problems.push('YouTube braucht einen Titel');
+  if (account.platform === 'tiktok') {
+    const o = J(target.options, target.options || {});
+    if (!o.privacy) problems.push('TikTok: Bitte die Sichtbarkeit auswählen');
+    if (o.commercial && !o.brand_organic && !o.brand_content) problems.push('TikTok: Bitte angeben, wen der Inhalt bewirbt');
+    if (o.commercial && o.brand_content && o.privacy === 'SELF_ONLY') problems.push('TikTok: Markeninhalte können nicht auf „Nur ich“ gestellt werden');
+  }
   if (account.status === 'expired') problems.push(`${p.name}: Anmeldung abgelaufen – Konto neu verbinden`);
   return problems;
 }

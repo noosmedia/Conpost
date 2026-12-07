@@ -30,10 +30,28 @@ const tokenBody = (obj) => ({ body: form(obj).toString(), headers: { 'Content-Ty
 
 const tokenOf = (ctx) => ctx.credentials.access_token;
 
+// Sichtbarkeit: muss der Nutzer selbst gewählt haben (TikTok-Vorgabe: keine Vorauswahl)
+// und zu den aktuellen Optionen des Kontos passen.
 function pickPrivacy(options, wanted) {
-  if (wanted && options.includes(wanted)) return wanted;
-  if (options.includes('PUBLIC_TO_EVERYONE')) return 'PUBLIC_TO_EVERYONE';
-  return options[0] || 'SELF_ONLY';
+  if (!wanted) throw new PlatformError('TikTok: Bitte die Sichtbarkeit selbst auswählen.');
+  if (!options.includes(wanted)) throw new PlatformError('TikTok: Diese Sichtbarkeit ist für das Konto gerade nicht erlaubt – bitte neu auswählen.');
+  return wanted;
+}
+
+// Interaktions- und Werbe-Einstellungen aus den Beitrags-Optionen (TikTok-Vorgaben: alles anfangs aus)
+function postSettings(o = {}, info = {}, photo = false) {
+  if (o.commercial && !o.brand_organic && !o.brand_content) throw new PlatformError('TikTok: Bitte angeben, ob der Inhalt dich selbst oder eine fremde Marke bewirbt.');
+  if (o.commercial && o.brand_content && o.privacy === 'SELF_ONLY') throw new PlatformError('TikTok: Markeninhalte können nicht auf „Nur ich“ gestellt werden.');
+  const out = {
+    disable_comment: info.comment_disabled ? true : !o.allow_comment,
+    brand_content_toggle: !!(o.commercial && o.brand_content),
+    brand_organic_toggle: !!(o.commercial && o.brand_organic),
+  };
+  if (!photo) {
+    out.disable_duet = info.duet_disabled ? true : !o.allow_duet;
+    out.disable_stitch = info.stitch_disabled ? true : !o.allow_stitch;
+  }
+  return out;
 }
 
 export default {
@@ -68,6 +86,22 @@ export default {
     return [{ remote_id: u.open_id || credentials.open_id, name: u.display_name || u.username, handle: u.username || '', avatar: u.avatar_url || '', kind: 'profile', meta: { username: u.username || '' } }];
   },
 
+  // Aktuelle Konto-Infos für das Beitragsfenster (TikTok verlangt frische Daten beim Anzeigen)
+  async creatorInfo(ctx) {
+    try {
+      const i = await call(`${API}/post/publish/creator_info/query/`, { token: tokenOf(ctx), body: {} });
+      return {
+        nickname: i.creator_nickname || '', username: i.creator_username || '', avatar: i.creator_avatar_url || '',
+        privacy_level_options: i.privacy_level_options || [], comment_disabled: !!i.comment_disabled, duet_disabled: !!i.duet_disabled,
+        stitch_disabled: !!i.stitch_disabled, max_video_post_duration_sec: i.max_video_post_duration_sec || null,
+      };
+    } catch (e) {
+      if (e.authExpired) throw e;
+      const why = { spam_risk_too_many_posts: 'Das tägliche Beitragslimit für dieses Konto ist erreicht.', spam_risk_user_banned_from_posting: 'Dieses Konto ist bei TikTok vom Posten gesperrt.', reached_active_user_cap: 'Das Tageskontingent der App ist erreicht.' }[e.code];
+      return { blocked: true, error: why ? `${why} Bitte später erneut versuchen.` : e.message };
+    }
+  },
+
   async publish(ctx, { target, media, caption }) {
     const token = tokenOf(ctx);
     const info = await call(`${API}/post/publish/creator_info/query/`, { token, body: {} });
@@ -91,7 +125,7 @@ export default {
         body: {
           post_info: {
             title: caption.slice(0, 2200), privacy_level: privacy,
-            disable_comment: !!target.options?.disable_comment, disable_duet: !!target.options?.disable_duet, disable_stitch: !!target.options?.disable_stitch,
+            ...postSettings(target.options, info, false),
           },
           source_info: { source: 'FILE_UPLOAD', video_size: size, chunk_size: chunkSize, total_chunk_count: total },
         },
@@ -113,7 +147,7 @@ export default {
       const init = await call(`${API}/post/publish/content/init/`, {
         token,
         body: {
-          post_info: { title: caption.split('\n')[0].slice(0, 90), description: caption.slice(0, 4000), privacy_level: privacy, disable_comment: !!target.options?.disable_comment, auto_add_music: true },
+          post_info: { title: caption.split('\n')[0].slice(0, 90), description: caption.slice(0, 4000), privacy_level: privacy, ...postSettings(target.options, info, true), auto_add_music: true },
           source_info: { source: 'PULL_FROM_URL', photo_cover_index: 0, photo_images: urls.slice(0, 35) },
           post_mode: 'DIRECT_POST', media_type: 'PHOTO',
         },

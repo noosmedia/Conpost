@@ -32,6 +32,17 @@
 .cmp-target { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; background: color-mix(in srgb, var(--bg-0) 30%, transparent); border: 1px solid var(--stroke); flex-wrap: wrap; animation: reveal .35s var(--ease) both; }
 [data-theme="light"] .cmp-target { background: rgba(255, 255, 255, .6); }
 .cmp-target.warn { border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+.cmp-tt { display: grid; gap: 10px; margin: -2px 0 4px 26px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--stroke); background: color-mix(in srgb, var(--bg-0) 22%, transparent); animation: reveal .35s var(--ease) both; }
+[data-theme="light"] .cmp-tt { background: rgba(255, 255, 255, .5); }
+.cmp-tt-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.cmp-tt-sub { padding-left: 4px; }
+.cmp-tt-note { display: flex; align-items: center; gap: 8px; }
+.cmp-tt-note svg { flex: none; width: 15px; height: 15px; }
+.cmp-tt .block { display: block; }
+.cmp-tt .check.is-off { opacity: .45; cursor: not-allowed; }
+.cmp-tt .warn-t { color: var(--warn); }
+.cmp-foot-tt { max-width: 360px; line-height: 1.4; text-align: right; }
+.cmp-foot-tt:empty { display: none; }
 .cmp-target.pub { opacity: .8; }
 .cmp-fmt button { padding: 5px 10px; font-size: 12.5px; }
 .cmp-fmt button i[data-icon] { width: 14px; height: 14px; }

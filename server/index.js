@@ -554,6 +554,12 @@ route('POST', '/api/accounts/:id/sync', async (req, { id }) => {
   emit('stats');
   return { ok: true, added };
 });
+route('GET', '/api/accounts/:id/tiktok-info', async (req, { id }) => {
+  const a = db.prepare('SELECT * FROM accounts WHERE id = ?').get(id);
+  if (!a || a.platform !== 'tiktok') notFound();
+  if (a.demo) return { nickname: a.name, privacy_level_options: ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'SELF_ONLY'] };
+  return withAccount(a, (ad, ctx) => ad.creatorInfo(ctx));
+});
 route('GET', '/api/accounts/:id/boards', async (req, { id }) => {
   const a = db.prepare('SELECT * FROM accounts WHERE id = ?').get(id);
   if (!a) notFound();
