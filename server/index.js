@@ -75,7 +75,8 @@ function serveFile(req, res, file, { cache = false, download = false } = {}) {
 
 // ------------------------------------------------------------------ Hilfen
 const redirectUri = (platform) => {
-  const base = String(getSettings().oauthBaseUrl || '').trim().replace(/\/+$/, '') || BASE_URL;
+  const host = PLATFORMS[platform]?.redirectHost;
+  const base = String(getSettings().oauthBaseUrl || '').trim().replace(/\/+$/, '') || (host ? `http://${host}:${PORT}` : BASE_URL);
   return base + (PLATFORMS[platform]?.redirectPath || `/oauth/callback/${platform}`);
 };
 

@@ -34,6 +34,7 @@ export const PLATFORMS = {
     media: { image: true, video: true, maxImages: 10, videoMaxSec: { reel: 900, story: 60 }, aspect: { reel: '9:16', story: '9:16' } },
     features: { publish: true, stats: true, postStats: true, comments: true, reply: true },
     redirectPath: '/oauth/callback/instagram',
+    redirectHost: 'localhost', // Meta lässt im Entwicklungsmodus nur http://localhost automatisch zu
     setup: {
       portal: 'https://developers.facebook.com/apps',
       steps: [
@@ -61,6 +62,7 @@ export const PLATFORMS = {
     media: { image: true, video: true, maxImages: 10, aspect: { reel: '9:16' } },
     features: { publish: true, stats: true, postStats: true, comments: true, reply: true },
     redirectPath: '/oauth/callback/facebook',
+    redirectHost: 'localhost', // Meta lässt im Entwicklungsmodus nur http://localhost automatisch zu
     setup: {
       portal: 'https://developers.facebook.com/apps',
       steps: [
@@ -223,6 +225,7 @@ export const PLATFORMS = {
     media: { image: true, video: true, maxImages: 20 },
     features: { publish: true, stats: true, postStats: true, comments: true, reply: true },
     redirectPath: '/oauth/callback/threads',
+    redirectHost: 'localhost', // Meta lässt im Entwicklungsmodus nur http://localhost automatisch zu
     setup: {
       portal: 'https://developers.facebook.com/apps',
       steps: [
