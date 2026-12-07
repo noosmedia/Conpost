@@ -7,7 +7,7 @@ const tok = (ctx) => ctx.credentials.access_token;
 const uid = (ctx) => ctx.meta.user_id || ctx.account.remote_id;
 
 function needUrl(m) {
-  if (!m.url) throw new PlatformError('Threads holt Bilder und Videos über eine öffentliche Adresse ab. Bitte unter Einstellungen eine „Öffentliche Medien-Adresse“ einrichten – oder einen reinen Textbeitrag posten.');
+  if (!m.url) throw new PlatformError('Threads holt Bilder und Videos über eine öffentliche Adresse ab. Bitte unter Einstellungen die „Medienablage“ einrichten – oder einen reinen Textbeitrag posten.');
   return m.url;
 }
 

@@ -24,7 +24,7 @@
 //
 //   ctx = { app, account, credentials, meta, settings, publicUrl(mediaRow) }
 //   media = [{ id, path, type: 'image'|'video', mime, width, height, duration, size, url }]
-//           url ist die öffentliche Adresse (nur gesetzt, wenn „Öffentliche Medien-Adresse“ eingerichtet ist)
+//           url ist die öffentliche Adresse (nur gesetzt, wenn die Medienablage oder eine öffentliche Adresse eingerichtet ist)
 //   Fehler: throw new PlatformError(text, { authExpired: true }) wenn die Anmeldung abgelaufen ist.
 
 import { db, J, getSettings } from '../db.js';
@@ -43,6 +43,8 @@ export async function adapter(id) {
 
 export function getApp(platform) {
   const r = db.prepare('SELECT * FROM platform_apps WHERE platform = ?').get(platform);
+  // Instagram läuft über dieselbe Meta-App wie Facebook (Facebook-Login): ohne eigene Daten die Facebook-App nehmen
+  if ((!r || !r.client_id) && platform === 'instagram') return getApp('facebook');
   if (!r) return null;
   return { client_id: r.client_id, ...decryptJson(r.secret) };
 }

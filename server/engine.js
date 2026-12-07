@@ -4,6 +4,7 @@ import { db, J, getSettings, log, dayKey } from './db.js';
 import { PLATFORMS } from './platforms/catalog.js';
 import { withAccount, adapter } from './platforms/index.js';
 import { getMedia, publicMediaUrl } from './media.js';
+import { mediaHostConfigured, stageMedia, unstage, cleanupStale } from './mediahost.js';
 import { suggestReply, quickSentiment, aiAvailable } from './ai.js';
 
 export const events = new EventEmitter();
@@ -46,7 +47,7 @@ export function validateTarget(post, target, account, mediaRows) {
   if (fmt === 'short' || fmt === 'reel' || fmt === 'story') {
     for (const v of vids) if (v.width && v.height && v.width > v.height) problems.push(`${p.name} ${fmt}: besser ein senkrechtes Video (9:16)`);
   }
-  if (p.needsPublicMedia && mediaRows.length && !getSettings().publicBaseUrl) problems.push(`${p.name} braucht für Medien eine „Öffentliche Medien-Adresse“ (Einstellungen)`);
+  if (p.needsPublicMedia && mediaRows.length && !getSettings().publicBaseUrl && !mediaHostConfigured()) problems.push(`${p.name} braucht für Medien eine Medienablage (Einstellungen → Medienablage)`);
   if (account.platform === 'pinterest' && !J(target.options, {}).board_id) problems.push('Bitte eine Pinterest-Pinnwand wählen');
   if (account.platform === 'youtube' && !(post.title || '').trim()) problems.push('YouTube braucht einen Titel');
   if (account.status === 'expired') problems.push(`${p.name}: Anmeldung abgelaufen – Konto neu verbinden`);
@@ -76,6 +77,14 @@ export async function publishPost(postId, { onlyFailed = false } = {}) {
     const targets = db.prepare(`SELECT t.*, a.platform, a.name AS account_name FROM post_targets t JOIN accounts a ON a.id = t.account_id
       WHERE t.post_id = ? AND t.status IN (${onlyFailed ? "'failed'" : "'pending','failed'"})`).all(postId);
 
+    // Plattformen, die Medien selbst über eine öffentliche Adresse abholen: Dateien kurz in die Medienablage legen
+    const needsUrl = (platform) => PLATFORMS[platform]?.needsPublicMedia || (platform === 'tiktok' && mediaRows.some((m) => m.type === 'image'));
+    let staged = { urls: new Map(), names: [] };
+    let stageError = null;
+    if (mediaRows.length && mediaHostConfigured() && targets.some((t) => needsUrl(t.platform))) {
+      try { staged = await stageMedia(mediaRows); } catch (e) { stageError = e; }
+    }
+
     await Promise.all(targets.map(async (t) => {
       const account = db.prepare('SELECT * FROM accounts WHERE id = ?').get(t.account_id);
       const name = PLATFORMS[account.platform]?.name || account.platform;
@@ -85,7 +94,8 @@ export async function publishPost(postId, { onlyFailed = false } = {}) {
         const problems = validateTarget(post, t, account, mediaRows).filter((p) => !p.startsWith('Höchstens') || true);
         const hard = problems.filter((p) => !/besser ein senkrechtes/.test(p));
         if (hard.length) throw new Error(hard.join(' · '));
-        const media = mediaRows.map((m) => ({ ...m, url: publicMediaUrl(m) }));
+        if (stageError && needsUrl(account.platform)) throw stageError;
+        const media = mediaRows.map((m) => ({ ...m, url: staged.urls.get(m.id) || publicMediaUrl(m) }));
         const caption = captionFor(post, account.platform);
         const res = await withAccount(account, (ad, ctx) => ad.publish(ctx, { post, target: { ...t, options: J(t.options, {}) }, media, caption, title: post.title || '' }));
         db.prepare("UPDATE post_targets SET status = 'published', remote_id = ?, remote_url = ?, published_at = ?, error = NULL WHERE id = ?")
@@ -105,6 +115,8 @@ export async function publishPost(postId, { onlyFailed = false } = {}) {
         emit('target', { id: t.id, post: postId, status: 'failed', error: e.message });
       }
     }));
+    // Plattformen haben die Dateien abgeholt (Adapter warten darauf) → aus der Ablage löschen
+    if (staged.names.length) await unstage(staged.names);
 
     const status = postStatusFromTargets(postId);
     db.prepare('UPDATE posts SET status = ?, published_at = CASE WHEN ? IN (\'published\',\'partial\') THEN ? ELSE published_at END, updated_at = ? WHERE id = ?')
@@ -353,6 +365,7 @@ export function startEngine() {
   lastStats = Date.now() - 55 * 60000; // erster Abgleich kurz nach dem Start
   lastComments = Date.now() - 9 * 60000;
   setInterval(() => tick().catch(() => {}), 20000);
+  setInterval(() => cleanupStale().catch(() => {}), 10 * 60000);
   setTimeout(() => tick().catch(() => {}), 3000);
 }
 

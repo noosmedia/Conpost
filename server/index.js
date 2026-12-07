@@ -13,6 +13,7 @@ import { importStream, importFolder, getMedia, shapeMedia, deleteMedia, signMedi
 import { events, emit, publishPost, enqueue, reflowQueue, nextSlotTime, validateTarget, syncStats, syncComments, replyToComment, ruleMatches, startEngine, syncNow, captionFor } from './engine.js';
 import { suggestReply, improveCaption, aiAvailable } from './ai.js';
 import { setDemo } from './demo.js';
+import { mediaHostConfigured, mediaHostPatch, testMediaHost } from './mediahost.js';
 
 const PUBLIC = path.join(APP_DIR, 'public');
 const FONTS = {
@@ -471,7 +472,7 @@ route('GET', '/api/state', () => {
   const s = getSettings();
   return {
     version: '1.0.0',
-    settings: { ...s, aiKey: undefined, aiKeySet: !!s.aiKey },
+    settings: publicSettings(s),
     ai: aiAvailable(),
     counts: {
       accounts: db.prepare('SELECT COUNT(*) AS n FROM accounts WHERE active = 1').get().n,
@@ -490,9 +491,18 @@ route('PUT', '/api/settings', async (req) => {
   for (const k of allowed) if (b[k] !== undefined) patch[k] = b[k];
   if (patch.aiKey === '') delete patch.aiKey; // leeres Feld = Schlüssel behalten
   if (b.aiKeyClear) patch.aiKey = '';
+  Object.assign(patch, mediaHostPatch(b));
   const s = setSettings(patch);
-  return { settings: { ...s, aiKey: undefined, aiKeySet: !!s.aiKey } };
+  return { settings: publicSettings(s) };
 });
+// Medienablage (SFTP) prüfen: Testdatei hochladen, öffentlich abrufen, löschen
+route('POST', '/api/settings/mediahost-test', async () => {
+  try { await testMediaHost(); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+});
+// Geheimnisse nie an die Oberfläche geben
+function publicSettings(s) {
+  return { ...s, aiKey: undefined, aiKeySet: !!s.aiKey, sftpPassEnc: undefined, sftpPending: undefined, sftpPassSet: !!s.sftpPassEnc, mediaHostReady: mediaHostConfigured() };
+}
 
 // Plattformen & Konten
 route('GET', '/api/platforms', () => ({

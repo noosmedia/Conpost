@@ -72,6 +72,21 @@ function render() {
     <div class="row mt"><span class="grow"></span><button class="btn primary" id="stPubSave">${icon('save')}<span>Speichern</span></button></div>
   `, 2)}
 
+  ${section('mh', 'folder', 'Medienablage', s.mediaHostReady ? '<span class="up">● bereit</span>' : '<span class="muted">nicht eingerichtet</span>', `
+    <p class="dim small-t" style="margin-top:0">Instagram, Threads und TikTok-Fotos holen Bilder und Videos selbst über eine Internetadresse ab. Conpost legt die Datei dafür beim Veröffentlichen kurz per SFTP in diesen Ordner und löscht sie danach wieder.</p>
+    <div class="grid g2">
+      <div class="field"><label>SFTP-Server</label><div class="input-icon">${icon('globe')}<input class="input" id="stMhHost" value="${esc(s.sftpHost || '')}" placeholder="12345678.ssh.w1.strato.hosting"></div></div>
+      <div class="field"><label>Port</label><input class="input" id="stMhPort" value="${esc(s.sftpPort || '22')}" placeholder="22"></div>
+      <div class="field"><label>Benutzer</label><div class="input-icon">${icon('user')}<input class="input" id="stMhUser" value="${esc(s.sftpUser || '')}" autocomplete="off"></div></div>
+      <div class="field"><label>Passwort</label><div class="input-icon">${icon('lock')}<input class="input" type="password" id="stMhPass" autocomplete="new-password" placeholder="${s.sftpPassSet ? '•••••••••••• (gespeichert – leer lassen zum Behalten)' : ''}"></div></div>
+    </div>
+    <div class="field mt"><label>Öffentliche Adresse des Ordners</label><div class="input-icon">${icon('link')}<input class="input" id="stMhUrl" value="${esc(s.sftpBaseUrl || '')}" placeholder="https://medien.meinedomain.de"></div>
+      <span class="hint">Unter dieser https-Adresse muss der Ordner im Internet erreichbar sein. Das Passwort wird verschlüsselt auf diesem Rechner gespeichert.</span></div>
+    <div class="row mt">${s.sftpPassSet ? `<button class="btn danger small" id="stMhDel">${icon('trash')}<span>Entfernen</span></button>` : ''}<span class="grow"></span>
+      <button class="btn" id="stMhTest">${icon('check')}<span>Verbindung prüfen</span></button>
+      <button class="btn primary" id="stMhSave">${icon('save')}<span>Speichern</span></button></div>
+  `, 3)}
+
   ${section('sync', 'refresh', 'Abgleich', '', `
     <div class="grid g2">
       <div class="field"><label>Statistiken abholen alle</label><select class="select" id="stStats">${[15, 30, 60, 120, 240, 720].map((m) => `<option value="${m}" ${Number(s.statsIntervalMin) === m ? 'selected' : ''}>${m < 60 ? m + ' Minuten' : m / 60 + (m === 60 ? ' Stunde' : ' Stunden')}</option>`).join('')}</select></div>
@@ -150,6 +165,30 @@ function bind() {
         const { loadPlatforms } = await import('../store.js');
         await loadPlatforms(true);
       } catch (err) { toastError(err); }
+    }
+    if (e.target.closest('#stMhSave')) {
+      const url = root.querySelector('#stMhUrl').value.trim().replace(/\/+$/, '');
+      if (url && !/^https:\/\/[^\s]+$/i.test(url)) { toast('Öffentliche Adresse: bitte eine vollständige Adresse mit https:// eingeben.', 'warn'); return; }
+      const b = e.target.closest('#stMhSave');
+      busy(b, true, 'Speichern …');
+      try {
+        await save({ sftpHost: root.querySelector('#stMhHost').value.trim(), sftpPort: root.querySelector('#stMhPort').value.trim() || '22', sftpUser: root.querySelector('#stMhUser').value.trim(), sftpPass: root.querySelector('#stMhPass').value, sftpBaseUrl: url }, 'Medienablage gespeichert');
+        render();
+      } catch (err) { toastError(err); busy(b, false); }
+    }
+    if (e.target.closest('#stMhTest')) {
+      const b = e.target.closest('#stMhTest');
+      busy(b, true, 'Prüfe …');
+      try {
+        const r = await api('/api/settings/mediahost-test', { method: 'POST' });
+        if (r.ok) toast('Medienablage funktioniert: hochladen, abrufen und löschen geklappt', 'ok', 4000);
+        else toast(r.error, 'bad', 8000);
+      } catch (err) { toastError(err); }
+      busy(b, false);
+    }
+    if (e.target.closest('#stMhDel')) {
+      if (!(await confirmDialog('Die gespeicherten Zugangsdaten der Medienablage entfernen? Instagram und Threads können danach keine Bilder und Videos mehr veröffentlichen.', { ok: 'Entfernen', danger: true }))) return;
+      try { await save({ sftpClear: true }, 'Medienablage entfernt'); render(); } catch (err) { toastError(err); }
     }
     if (e.target.closest('#stLogReload')) loadLog();
   });

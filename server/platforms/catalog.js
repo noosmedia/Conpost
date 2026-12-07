@@ -38,17 +38,16 @@ export const PLATFORMS = {
     setup: {
       portal: 'https://developers.facebook.com/apps',
       steps: [
-        'Auf developers.facebook.com eine App vom Typ „Business“ anlegen.',
-        'Produkt „Instagram“ → „API-Einrichtung mit Instagram-Login“ hinzufügen.',
-        'Die unten stehende Weiterleitungsadresse bei „OAuth-Weiterleitungs-URIs“ eintragen.',
-        'Instagram-App-ID und Instagram-App-Geheimschlüssel hier eintragen.',
-        'Dein Instagram-Konto muss ein Business- oder Creator-Konto sein.',
+        'Instagram läuft über dieselbe Meta-App wie Facebook. Ist Facebook schon eingerichtet, ist hier nichts weiter einzutragen.',
+        'In der Meta-App beim Anwendungsfall „Instagram API“ → „API-Einrichtung mit Facebook-Login“ die Inhalts-Berechtigungen hinzufügen.',
+        'Dein Instagram-Konto muss ein Business- oder Creator-Konto sein und mit deiner Facebook-Seite verknüpft.',
+        'Auf „Verbinden“ klicken, mit Facebook anmelden und Seite samt Instagram-Konto freigeben.',
       ],
-      note: 'Instagram holt Bilder und Videos selbst ab. Dafür braucht Conpost eine öffentlich erreichbare Adresse (Einstellungen → „Öffentliche Medien-Adresse“).',
+      note: 'Instagram holt Bilder und Videos selbst ab. Conpost legt sie dafür kurz in die Medienablage (Einstellungen → „Medienablage“).',
     },
     appFields: [
-      { key: 'client_id', label: 'Instagram-App-ID' },
-      { key: 'client_secret', label: 'Instagram-App-Geheimschlüssel', secret: true },
+      { key: 'client_id', label: 'Meta-App-ID (leer = wie Facebook)' },
+      { key: 'client_secret', label: 'App-Geheimcode (leer = wie Facebook)', secret: true },
     ],
   },
   facebook: {
@@ -233,7 +232,7 @@ export const PLATFORMS = {
         'Die unten stehende Weiterleitungsadresse bei „Weiterleitungs-Callback-URLs“ eintragen.',
         'Threads-App-ID und Threads-App-Geheimschlüssel hier eintragen.',
       ],
-      note: 'Für Bilder und Videos braucht Conpost eine öffentlich erreichbare Adresse (Einstellungen → „Öffentliche Medien-Adresse“). Reine Textbeiträge gehen immer.',
+      note: 'Für Bilder und Videos braucht Conpost eine öffentlich erreichbare Adresse (Einstellungen → „Medienablage“). Reine Textbeiträge gehen immer.',
     },
     appFields: [
       { key: 'client_id', label: 'Threads-App-ID' },

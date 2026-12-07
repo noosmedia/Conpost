@@ -109,7 +109,7 @@ export default {
       } finally { fs.closeSync(fd); }
     } else if (imgs.length) {
       const urls = imgs.map((m) => m.url);
-      if (urls.some((u) => !u)) throw new PlatformError('TikTok holt Fotos über eine öffentliche, bei TikTok bestätigte Adresse ab. Bitte unter Einstellungen eine „Öffentliche Medien-Adresse“ einrichten.');
+      if (urls.some((u) => !u)) throw new PlatformError('TikTok holt Fotos über eine öffentliche, bei TikTok bestätigte Adresse ab. Bitte unter Einstellungen die „Medienablage“ einrichten.');
       const init = await call(`${API}/post/publish/content/init/`, {
         token,
         body: {

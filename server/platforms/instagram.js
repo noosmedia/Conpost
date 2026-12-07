@@ -1,15 +1,18 @@
-// Instagram – „Instagram API mit Instagram-Login“ (Business- und Creator-Konten)
-// Veröffentlichen über Container: Medien werden von Instagram selbst über eine öffentliche Adresse abgeholt.
+// Instagram – „Instagram API mit Facebook-Login“ (Business-/Creator-Konto, mit einer Facebook-Seite verknüpft).
+// Meta bietet die reine Instagram-Anmeldung für neue Apps nicht mehr an (geprüft am 2026-12-07 im App-Dashboard).
+// Veröffentlichen über Container: Instagram holt Bilder und Videos selbst über eine öffentliche Adresse ab
+// (Conpost legt sie dafür kurz in die Medienablage, siehe server/mediahost.js).
 import { get, post, form, poll, PlatformError } from './http.js';
 
-const G = 'https://graph.instagram.com/v21.0';
-const SCOPES = ['instagram_business_basic', 'instagram_business_content_publish', 'instagram_business_manage_comments', 'instagram_business_manage_insights'];
+const V = 'v21.0';
+const G = `https://graph.facebook.com/${V}`;
+const SCOPES = ['instagram_basic', 'instagram_content_publish', 'instagram_manage_comments', 'instagram_manage_insights', 'pages_show_list', 'pages_read_engagement', 'business_management'];
 
-const tok = (ctx) => ctx.credentials.access_token;
+const tok = (ctx) => ctx.credentials.page_token || ctx.credentials.access_token;
 const igId = (ctx) => ctx.meta.ig_id || ctx.account.remote_id;
 
 function needUrl(m) {
-  if (!m.url) throw new PlatformError('Instagram holt Bilder und Videos über eine öffentliche Adresse ab. Bitte unter Einstellungen eine „Öffentliche Medien-Adresse“ einrichten.');
+  if (!m.url) throw new PlatformError('Instagram holt Bilder und Videos über eine öffentliche Adresse ab. Bitte unter Einstellungen die „Medienablage“ einrichten.');
   return m.url;
 }
 
@@ -29,31 +32,32 @@ async function createContainer(ctx, params) {
 
 export default {
   authUrl({ app, redirectUri, state }) {
-    const u = new URL('https://www.instagram.com/oauth/authorize');
-    u.search = new URLSearchParams({ client_id: app.client_id, redirect_uri: redirectUri, response_type: 'code', scope: SCOPES.join(','), state, enable_fb_login: '0', force_authentication: '1' }).toString();
+    const u = new URL(`https://www.facebook.com/${V}/dialog/oauth`);
+    u.search = new URLSearchParams({ client_id: app.client_id, redirect_uri: redirectUri, state, response_type: 'code', scope: SCOPES.join(',') }).toString();
     return u.toString();
   },
 
   async exchange({ app, code, redirectUri }) {
-    const short = await post('https://api.instagram.com/oauth/access_token', form({
-      client_id: app.client_id, client_secret: app.client_secret, grant_type: 'authorization_code', redirect_uri: redirectUri, code: String(code).replace(/#_$/, ''),
-    }));
-    // in ein lange gültiges Token (60 Tage) umtauschen
-    const long = await get('https://graph.instagram.com/access_token', { query: { grant_type: 'ig_exchange_token', client_secret: app.client_secret, access_token: short.access_token } });
-    return { credentials: { access_token: long.access_token, user_id: String(short.user_id || '') }, expires: Date.now() + (long.expires_in || 5184000) * 1000 };
+    const short = await get(`${G}/oauth/access_token`, { query: { client_id: app.client_id, client_secret: app.client_secret, redirect_uri: redirectUri, code } });
+    // lange gültiges Nutzer-Token → daraus abgeleitete Seiten-Tokens laufen nicht ab
+    const long = await get(`${G}/oauth/access_token`, { query: { grant_type: 'fb_exchange_token', client_id: app.client_id, client_secret: app.client_secret, fb_exchange_token: short.access_token } });
+    return { credentials: { access_token: long.access_token }, expires: long.expires_in ? Date.now() + long.expires_in * 1000 : null };
   },
 
-  async refresh({ credentials }) {
-    const r = await get('https://graph.instagram.com/refresh_access_token', { query: { grant_type: 'ig_refresh_token', access_token: credentials.access_token } });
-    return { credentials: { access_token: r.access_token }, expires: Date.now() + (r.expires_in || 5184000) * 1000 };
-  },
+  async refresh() { return null; },
 
+  // Jede Facebook-Seite mit verknüpftem Instagram-Konto wird ein Kanal (Seiten-Token für die Instagram-Aufrufe)
   async accounts({ credentials }) {
-    const me = await get(`${G}/me`, { query: { fields: 'user_id,username,name,profile_picture_url,account_type,followers_count', access_token: credentials.access_token } });
-    return [{
-      remote_id: String(me.user_id || me.id), name: me.name || me.username, handle: me.username, avatar: me.profile_picture_url || '', kind: (me.account_type || 'business').toLowerCase(),
-      meta: { ig_id: String(me.user_id || me.id), username: me.username },
-    }];
+    const r = await get(`${G}/me/accounts`, { query: { fields: 'id,name,access_token,instagram_business_account{id,username,name,profile_picture_url,followers_count}', limit: 100, access_token: credentials.access_token } });
+    const out = (r.data || []).filter((p) => p.instagram_business_account?.id).map((p) => {
+      const ig = p.instagram_business_account;
+      return {
+        remote_id: String(ig.id), name: ig.name || ig.username, handle: ig.username || '', avatar: ig.profile_picture_url || '', kind: 'business',
+        meta: { ig_id: String(ig.id), username: ig.username || '', page_id: String(p.id), page_name: p.name || '' }, credentials: { page_token: p.access_token }, expires: 0,
+      };
+    });
+    if (!out.length) throw new PlatformError('Kein Instagram-Konto gefunden. Das Instagram-Konto muss ein Business- oder Creator-Konto sein, mit einer Facebook-Seite verknüpft, und bei der Anmeldung freigegeben werden.');
+    return out;
   },
 
   async publish(ctx, { target, media, caption }) {
@@ -88,7 +92,7 @@ export default {
 
   async accountStats(ctx) {
     const token = tok(ctx);
-    const me = await get(`${G}/me`, { query: { fields: 'followers_count,follows_count,media_count', access_token: token } });
+    const me = await get(`${G}/${igId(ctx)}`, { query: { fields: 'followers_count,follows_count,media_count', access_token: token } });
     const out = { followers: me.followers_count ?? null, following: me.follows_count ?? null, posts: me.media_count ?? null };
     try {
       const since = Math.floor(Date.now() / 1000) - 86400;
