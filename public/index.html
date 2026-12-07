@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="de" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conpost</title>
+<link rel="icon" href="/assets/conpost-icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/views-a.css">
+<link rel="stylesheet" href="/css/views-b.css">
+<link rel="stylesheet" href="/css/views-c.css">
+<link rel="stylesheet" href="/css/views-d.css">
+<script>
+  // Thema vor dem ersten Zeichnen setzen (kein Aufblitzen)
+  try {
+    const t = localStorage.getItem('conpost-theme') || 'dark';
+    const dark = t === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : t !== 'light';
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.documentElement.dataset.palette = localStorage.getItem('conpost-palette') || 'aurora';
+  } catch {}
+</script>
+</head>
+<body>
+<div class="bg" aria-hidden="true">
+  <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div>
+  <div class="grain"></div>
+</div>
+
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <img src="/assets/conpost-icon.svg" alt="" class="brand-logo">
+      <div class="brand-text"><b>Conpost</b><span>Social-Media-Zentrale</span></div>
+      <button class="collapse-btn" id="collapseBtn" data-tip="Seitenleiste ein-/ausklappen (Strg+B)"></button>
+    </div>
+    <button class="btn primary create-btn" id="createBtn"></button>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-foot" id="sideFoot"></div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="page-head">
+        <h1 id="pageTitle"></h1>
+        <p id="pageSub"></p>
+      </div>
+      <div class="top-actions" id="topActions"></div>
+      <div class="top-global">
+        <button class="icon-btn" id="syncBtn" data-tip="Jetzt alles abgleichen"></button>
+        <button class="icon-btn" id="themeBtn" data-tip="Hell / Dunkel"></button>
+      </div>
+    </header>
+    <div class="demo-banner" id="demoBanner" hidden></div>
+    <section class="view" id="view"></section>
+  </main>
+</div>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<div id="tooltip" class="tooltip" role="tooltip"></div>
+
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

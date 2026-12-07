@@ -1,0 +1,15 @@
+[Unit]
+Description=Conpost – Social-Media-Zentrale (Server und Automatik)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@DIR@
+ExecStart=@NODE@ @DIR@/server/index.js
+Restart=on-failure
+RestartSec=2
+StandardOutput=append:%h/.cache/conpost/server.log
+StandardError=append:%h/.cache/conpost/server.log
+
+[Install]
+WantedBy=default.target
