@@ -143,6 +143,15 @@ export default {
     return { followers: u.follower_count ?? null, following: u.following_count ?? null, posts: u.video_count ?? null };
   },
 
+  // Gibt es das Video noch? Nur entscheiden, wenn es früher schon gefunden wurde (stats_at gesetzt),
+  // weil die Abfrage nicht für jede Sichtbarkeit Videos liefert (nicht geprüft).
+  async exists(ctx, target) {
+    if (!/^\d+$/.test(String(target.remote_id))) return null;
+    const d = await call(`${API}/video/query/`, { token: tokenOf(ctx), query: { fields: 'id' }, body: { filters: { video_ids: [String(target.remote_id)] } } });
+    if (d.videos?.length) return true;
+    return target.stats_at ? false : null;
+  },
+
   async postStats(ctx, target) {
     if (!/^\d+$/.test(String(target.remote_id))) return null; // noch keine öffentliche ID (z. B. privat gepostet)
     const d = await call(`${API}/video/query/`, { token: tokenOf(ctx), query: { fields: 'id,view_count,like_count,comment_count,share_count' }, body: { filters: { video_ids: [String(target.remote_id)] } } });

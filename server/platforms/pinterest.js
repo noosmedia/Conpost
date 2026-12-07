@@ -93,6 +93,11 @@ export default {
     return out;
   },
 
+  // Gibt es den Pin noch? true / false (gelöscht) / null (unklar)
+  async exists(ctx, target) {
+    try { await get(`${API}/pins/${target.remote_id}`, { headers: auth(ctx) }); return true; } catch (e) { if (e.authExpired) throw e; return e.status === 404 ? false : null; }
+  },
+
   async postStats(ctx, target) {
     const from = Math.max(target.published_at || Date.now(), Date.now() - 89 * 86400000);
     const r = await get(`${API}/pins/${target.remote_id}/analytics`, {

@@ -92,6 +92,12 @@ export default {
     return out;
   },
 
+  // Gibt es das Video noch? true / false (gelöscht) / null (unklar)
+  async exists(ctx, target) {
+    const r = await get(`${YT}/videos`, { query: { part: 'id', id: target.remote_id }, headers: auth(ctx) });
+    return (r.items || []).length > 0;
+  },
+
   async postStats(ctx, target) {
     const r = await get(`${YT}/videos`, { query: { part: 'statistics', id: target.remote_id }, headers: auth(ctx) });
     const s = r.items?.[0]?.statistics;

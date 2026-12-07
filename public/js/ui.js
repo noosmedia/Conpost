@@ -243,7 +243,7 @@ export const fromLocalInput = (s) => (s ? new Date(s).getTime() : null);
 
 export const STATUS_LABEL = {
   draft: 'Entwurf', scheduled: 'Geplant', queued: 'Warteschlange', publishing: 'Wird gepostet', published: 'Veröffentlicht',
-  partial: 'Teilweise', failed: 'Fehlgeschlagen', pending: 'Wartet', skipped: 'Übersprungen',
+  partial: 'Teilweise', failed: 'Fehlgeschlagen', pending: 'Wartet', skipped: 'Übersprungen', deleted: 'Auf Plattform gelöscht',
 };
 export const status = (s) => `<span class="status ${s}">${STATUS_LABEL[s] || s}</span>`;
 

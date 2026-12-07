@@ -85,6 +85,15 @@ export default {
     return { followers: m.followers_count ?? null, following: m.following_count ?? null, posts: m.tweet_count ?? null };
   },
 
+  // Gibt es den Post noch? true / false (gelöscht) / null (unklar)
+  async exists(ctx, target) {
+    try {
+      const r = await get(`${API}/tweets/${target.remote_id}`, { headers: auth(ctx) });
+      if (r.data?.id) return true;
+      return (r.errors || []).some((er) => /not-found|Not Found/i.test(`${er.type} ${er.title}`)) ? false : null;
+    } catch (e) { if (e.authExpired) throw e; return e.status === 404 ? false : null; }
+  },
+
   async postStats(ctx, target) {
     const r = await get(`${API}/tweets/${target.remote_id}`, { query: { 'tweet.fields': 'public_metrics' }, headers: auth(ctx) });
     const m = r.data?.public_metrics;

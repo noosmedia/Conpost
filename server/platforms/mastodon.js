@@ -59,6 +59,11 @@ export default {
     return { followers: a.followers_count, following: a.following_count, posts: a.statuses_count };
   },
 
+  // Gibt es den Beitrag noch? true / false (gelöscht) / null (unklar)
+  async exists(ctx, target) {
+    try { await get(`${base(ctx.credentials)}/api/v1/statuses/${target.remote_id}`, { headers: auth(ctx) }); return true; } catch (e) { if (e.authExpired) throw e; return e.status === 404 ? false : null; }
+  },
+
   async postStats(ctx, target) {
     const s = await get(`${base(ctx.credentials)}/api/v1/statuses/${target.remote_id}`, { headers: auth(ctx) });
     return { likes: s.favourites_count, shares: s.reblogs_count, comments: s.replies_count };

@@ -1,6 +1,6 @@
 // Automatik: Veröffentlichen, Warteschlange, Statistiken, Kommentare, Auto-Antworten
 import { EventEmitter } from 'node:events';
-import { db, J, getSettings, log, dayKey } from './db.js';
+import { db, J, getSettings, setSettings, log, dayKey } from './db.js';
 import { PLATFORMS } from './platforms/catalog.js';
 import { withAccount, adapter } from './platforms/index.js';
 import { getMedia, publicMediaUrl } from './media.js';
@@ -57,7 +57,8 @@ export function validateTarget(post, target, account, mediaRows) {
 function postStatusFromTargets(postId) {
   const t = db.prepare('SELECT status FROM post_targets WHERE post_id = ?').all(postId).map((r) => r.status);
   if (!t.length) return 'draft';
-  if (t.every((s) => s === 'published' || s === 'skipped')) return 'published';
+  if (t.every((s) => s === 'deleted')) return 'deleted';
+  if (t.every((s) => s === 'published' || s === 'skipped' || s === 'deleted')) return 'published';
   if (t.some((s) => s === 'publishing')) return 'publishing';
   if (t.some((s) => s === 'published')) return t.some((s) => s === 'pending') ? 'publishing' : 'partial';
   if (t.every((s) => s === 'failed')) return 'failed';
@@ -213,6 +214,8 @@ export async function syncStats(account) {
     const targets = db.prepare(`SELECT * FROM post_targets WHERE account_id = ? AND status = 'published' AND remote_id IS NOT NULL
       AND published_at > ? ORDER BY published_at DESC LIMIT 50`).all(account.id, Date.now() - 90 * 86400000);
     for (const t of targets) {
+      // Wurde der Beitrag direkt auf der Plattform gelöscht?
+      if (ad.exists && await checkDeleted(account, ad, t)) continue;
       try {
         const s = await withAccount(account, (a, ctx) => a.postStats(ctx, { ...t, options: J(t.options, {}) }));
         if (s) db.prepare('UPDATE post_targets SET views = ?, likes = ?, comments = ?, shares = ?, saves = ?, reach = ?, stats_at = ? WHERE id = ?')
@@ -223,6 +226,29 @@ export async function syncStats(account) {
     }
   }
   db.prepare('UPDATE accounts SET last_sync = ? WHERE id = ?').run(Date.now(), account.id);
+}
+
+// Gelöscht erst nach zwei Prüfungen im Abstand von mindestens 2 Minuten, die den Beitrag nicht finden
+// (schützt vor einer einzelnen Störung). Merkliste in den Einstellungen: { targetId: zuerst vermisst }.
+async function checkDeleted(account, ad, t) {
+  let ex = null;
+  try { ex = await withAccount(account, (a, ctx) => a.exists(ctx, { ...t, options: J(t.options, {}) })); } catch (e) { if (e.authExpired) throw e; return false; }
+  const missing = { ...(getSettings().missingTargets || {}) };
+  if (ex !== false) {
+    if (missing[t.id]) { delete missing[t.id]; setSettings({ missingTargets: missing }); }
+    return false;
+  }
+  if (!missing[t.id]) { missing[t.id] = Date.now(); setSettings({ missingTargets: missing }); return false; }
+  if (Date.now() - missing[t.id] < 2 * 60000) return false;
+  delete missing[t.id]; setSettings({ missingTargets: missing });
+  const name = PLATFORMS[account.platform]?.name || account.platform;
+  db.prepare("UPDATE post_targets SET status = 'deleted', error = ? WHERE id = ?").run(`Auf ${name} gelöscht`, t.id);
+  const status = postStatusFromTargets(t.post_id);
+  db.prepare('UPDATE posts SET status = ?, updated_at = ? WHERE id = ?').run(status, Date.now(), t.post_id);
+  log('sync', `Beitrag wurde direkt auf ${name} gelöscht (${account.name})`, account.platform, t.post_id);
+  emit('target', { id: t.id, post: t.post_id, status: 'deleted' });
+  emit('post', { id: t.post_id, status });
+  return true;
 }
 
 // ------------------------------------------------------------------ Kommentare

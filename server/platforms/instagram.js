@@ -108,6 +108,23 @@ export default {
     return out;
   },
 
+  // Gibt es den Beitrag noch? true / false (gelöscht) / null (unklar)
+  async exists(ctx, target) {
+    const token = tok(ctx);
+    try { await get(`${G}/${target.remote_id}`, { query: { fields: 'id', access_token: token } }); return true; } catch (e) {
+      if (e.authExpired) throw e;
+      if (e.data?.error?.code !== 100) return null;
+    }
+    // Code 100 heißt auch „fehlende Berechtigung“ → in der Beitragsliste des Kontos nachsehen
+    let url = `${G}/${igId(ctx)}/media`; let query = { fields: 'id', limit: 100, access_token: token };
+    for (let i = 0; i < 10 && url; i++) {
+      const r = await get(url, { query });
+      if ((r.data || []).some((m) => String(m.id) === String(target.remote_id))) return true;
+      url = r.paging?.next || null; query = undefined;
+    }
+    return url ? null : false;
+  },
+
   async postStats(ctx, target) {
     const token = tok(ctx);
     const out = {};

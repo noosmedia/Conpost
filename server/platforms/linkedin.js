@@ -127,6 +127,11 @@ export default {
     return out;
   },
 
+  // Gibt es den Beitrag noch? true / false (gelöscht) / null (unklar)
+  async exists(ctx, target) {
+    try { await get(`${REST}/posts/${urnEnc(target.remote_id)}`, { headers: headers(ctx) }); return true; } catch (e) { if (e.authExpired) throw e; return e.status === 404 ? false : null; }
+  },
+
   async postStats(ctx, target) {
     const r = await get(`${REST}/socialActions/${urnEnc(target.remote_id)}`, { headers: headers(ctx) });
     return { likes: r.likesSummary?.totalLikes ?? null, comments: r.commentsSummary?.aggregatedTotalComments ?? r.commentsSummary?.totalFirstLevelComments ?? null };

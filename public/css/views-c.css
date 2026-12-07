@@ -8,6 +8,7 @@
 .cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .cal-legend .lg { width: 10px; height: 10px; border-radius: 4px; display: inline-block; }
 .lg.st-draft, .cal-post.st-draft { --st: var(--text-3); }
+.lg.st-deleted, .cal-post.st-deleted { --st: var(--text-3); }
 .lg.st-scheduled, .cal-post.st-scheduled { --st: var(--info); }
 .lg.st-queued, .cal-post.st-queued { --st: var(--a2); }
 .lg.st-published, .cal-post.st-published { --st: var(--ok); }

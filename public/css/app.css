@@ -334,6 +334,7 @@ i[data-icon] svg { width: 100%; height: 100%; }
 .status.partial { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); }
 .status.failed { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
 .status.skipped { color: var(--text-3); background: var(--glass); }
+.status.deleted { color: var(--text-3); background: var(--glass); }
 @keyframes pulse { 50% { opacity: .3; } }
 
 /* ---------------------------------------------------------- Plattform-Logos */

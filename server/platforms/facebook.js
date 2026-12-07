@@ -106,6 +106,17 @@ export default {
     return out;
   },
 
+  // Gibt es den Beitrag noch? true / false (gelöscht) / null (unklar)
+  async exists(ctx, target) {
+    const token = pageToken(ctx);
+    try { await get(`${G}/${target.remote_id}`, { query: { fields: 'id', access_token: token } }); return true; } catch (e) {
+      if (e.authExpired) throw e;
+      if (e.data?.error?.code !== 100) return null;
+    }
+    // Seite selbst noch erreichbar? Dann ist der Beitrag weg (sonst eher ein Rechteproblem)
+    try { await get(`${G}/${pageId(ctx)}`, { query: { fields: 'id', access_token: token } }); return false; } catch { return null; }
+  },
+
   async postStats(ctx, target) {
     const token = pageToken(ctx);
     const out = {};

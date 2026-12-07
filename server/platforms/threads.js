@@ -90,6 +90,15 @@ export default {
     return out;
   },
 
+  // Gibt es den Beitrag noch? true / false (gelöscht) / null (unklar)
+  async exists(ctx, target) {
+    try { await get(`${G}/${target.remote_id}`, { query: { fields: 'id', access_token: tok(ctx) } }); return true; } catch (e) {
+      if (e.authExpired) throw e;
+      if (e.status !== 404 && e.data?.error?.code !== 100) return null;
+    }
+    try { await get(`${G}/me`, { query: { fields: 'id', access_token: tok(ctx) } }); return false; } catch { return null; }
+  },
+
   async postStats(ctx, target) {
     const r = await get(`${G}/${target.remote_id}/insights`, { query: { metric: 'views,likes,replies,reposts,quotes,shares', access_token: tok(ctx) } });
     const out = {};

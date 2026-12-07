@@ -105,6 +105,11 @@ export default {
     return { followers: p.followersCount ?? null, following: p.followsCount ?? null, posts: p.postsCount ?? null };
   },
 
+  // Gibt es den Beitrag noch? getPosts lässt gelöschte Beiträge einfach weg
+  async exists(ctx, target) {
+    return !!(await getPost(ctx, target.remote_id));
+  },
+
   async postStats(ctx, target) {
     const p = await getPost(ctx, target.remote_id);
     if (!p) return null;
