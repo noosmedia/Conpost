@@ -10,6 +10,16 @@ const SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'
 const pageToken = (ctx) => ctx.credentials.page_token || ctx.credentials.access_token;
 const pageId = (ctx) => ctx.account.remote_id;
 
+// Öffentlicher Link zum Beitrag. facebook.com/<seite>_<beitrag> ist ohne Anmeldung „nicht verfügbar“.
+async function postUrl(postId, pid, token) {
+  try {
+    const r = await get(`${G}/${postId}`, { query: { fields: 'permalink_url', access_token: token } });
+    if (r.permalink_url) return r.permalink_url;
+  } catch {}
+  const [owner, suffix] = String(postId).split('_');
+  return suffix ? `https://www.facebook.com/${owner || pid}/posts/${suffix}` : `https://www.facebook.com/${postId}`;
+}
+
 function multipart(fields, file, thumb) {
   const fd = new FormData();
   for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== null && v !== '') fd.set(k, String(v));
@@ -84,7 +94,7 @@ export default {
     } else if (imgs.length === 1) {
       const r = await post(`${G}/${id}/photos`, multipart({ message: caption, published: 'true', access_token: token }, imgs[0]));
       const pid = r.post_id || r.id;
-      remote = { remote_id: String(pid), remote_url: `https://www.facebook.com/${pid}` };
+      remote = { remote_id: String(pid), remote_url: await postUrl(pid, id, token) };
     } else if (imgs.length > 1) {
       const attached = [];
       for (const m of imgs.slice(0, 10)) {
@@ -94,11 +104,11 @@ export default {
       const f = { message: caption, access_token: token };
       attached.forEach((a, i) => { f[`attached_media[${i}]`] = JSON.stringify(a); });
       const r = await post(`${G}/${id}/feed`, form(f));
-      remote = { remote_id: String(r.id), remote_url: `https://www.facebook.com/${r.id}` };
+      remote = { remote_id: String(r.id), remote_url: await postUrl(r.id, id, token) };
     } else {
       if (!caption && !link) throw new PlatformError('Der Beitrag ist leer.');
       const r = await post(`${G}/${id}/feed`, form({ message: caption, link, access_token: token }));
-      remote = { remote_id: String(r.id), remote_url: `https://www.facebook.com/${r.id}` };
+      remote = { remote_id: String(r.id), remote_url: await postUrl(r.id, id, token) };
     }
     return remote;
   },
