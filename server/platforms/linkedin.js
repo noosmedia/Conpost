@@ -27,9 +27,9 @@ async function uploadImage(ctx, owner, m) {
   return image;
 }
 
-async function uploadVideo(ctx, owner, m) {
+async function uploadVideo(ctx, owner, m, thumb) {
   const size = fs.statSync(m.path).size;
-  const init = await post(`${REST}/videos?action=initializeUpload`, { initializeUploadRequest: { owner, fileSizeBytes: size, uploadCaptions: false, uploadThumbnail: false } }, { headers: headers(ctx) });
+  const init = await post(`${REST}/videos?action=initializeUpload`, { initializeUploadRequest: { owner, fileSizeBytes: size, uploadCaptions: false, uploadThumbnail: !!thumb } }, { headers: headers(ctx) });
   const { uploadInstructions = [], video, uploadToken = '' } = init.value;
   const fd = fs.openSync(m.path, 'r');
   const etags = [];
@@ -42,6 +42,10 @@ async function uploadVideo(ctx, owner, m) {
       etags.push((r.headers.get('etag') || '').replace(/"/g, ''));
     }
   } finally { fs.closeSync(fd); }
+  // Cover: eigenes Bild an die von LinkedIn gelieferte Adresse (nur wenn uploadThumbnail gesetzt war)
+  if (thumb && init.value.thumbnailUploadUrl) {
+    await request(init.value.thumbnailUploadUrl, { method: 'PUT', body: fs.readFileSync(thumb.path), json: false, timeout: 5 * 60000, headers: { 'media-type-family': 'STILLIMAGE', 'Content-Type': 'application/octet-stream' } });
+  }
   await post(`${REST}/videos?action=finalizeUpload`, { finalizeUploadRequest: { video, uploadToken, uploadedPartIds: etags } }, { headers: headers(ctx) });
   await poll(async () => {
     const s = await get(`${REST}/videos/${urnEnc(video)}`, { headers: headers(ctx) });
@@ -90,7 +94,7 @@ export default {
     return list;
   },
 
-  async publish(ctx, { post: p, media, caption }) {
+  async publish(ctx, { post: p, media, cover, caption }) {
     const author = ctx.meta.author;
     const body = {
       author, commentary: escapeText(caption), visibility: 'PUBLIC',
@@ -100,7 +104,7 @@ export default {
     const vids = media.filter((m) => m.type === 'video');
     const imgs = media.filter((m) => m.type === 'image');
     if (vids.length) {
-      body.content = { media: { id: await uploadVideo(ctx, author, vids[0]), title: (p.title || '').slice(0, 200) || undefined } };
+      body.content = { media: { id: await uploadVideo(ctx, author, vids[0], cover?.media), title: (p.title || '').slice(0, 200) || undefined } };
     } else if (imgs.length === 1) {
       body.content = { media: { id: await uploadImage(ctx, author, imgs[0]) } };
     } else if (imgs.length > 1) {

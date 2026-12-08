@@ -32,13 +32,13 @@ function targetChip(t) {
 }
 
 function row(p, i) {
-  const thumb = p.mediaItems?.[0]?.thumbUrl;
+  const thumb = (p.previewItems || p.mediaItems)?.[0]?.thumbUrl;
   const pub = p.targets.filter((t) => t.status === 'published');
   const sum = (k) => pub.reduce((a, t) => a + (t[k] || 0), 0);
   const failed = p.targets.filter((t) => t.status === 'failed');
   return `<div class="post-row reveal" style="--i:${Math.min(i, 20)}" data-id="${p.id}">
-    <div class="thumb post-thumb">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : icon(p.mediaItems?.length ? 'film' : 'text')}
-      ${p.mediaItems?.length > 1 ? `<span class="post-multi">${p.mediaItems.length}</span>` : ''}${p.mediaItems?.[0]?.type === 'video' ? `<span class="post-play">${icon('play')}</span>` : ''}</div>
+    <div class="thumb post-thumb">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : icon((p.previewItems || p.mediaItems)?.length ? 'film' : 'text')}
+      ${(p.previewItems || p.mediaItems)?.length > 1 ? `<span class="post-multi">${(p.previewItems || p.mediaItems).length}</span>` : ''}${(p.previewItems || p.mediaItems)?.[0]?.type === 'video' ? `<span class="post-play">${icon('play')}</span>` : ''}</div>
     <div class="post-main">
       <div class="row" style="gap:8px">${status(p.status)}${p.demo ? '<span class="tag">Beispiel</span>' : ''}${p.source && p.source !== 'manual' ? `<span class="tag">${{ import: 'Import', queue: 'Automatik', auto: 'Wiederholung' }[p.source] || p.source}</span>` : ''}<b class="ellipsis">${esc(p.title || (p.caption || '').split('\n')[0] || 'Ohne Titel')}</b></div>
       <div class="muted small-t clamp2 post-cap">${esc(p.caption || '') || '<i>Kein Text</i>'}</div>
@@ -92,7 +92,7 @@ function detail(p) {
     modal({
       title: p.title || 'Beitrag', size: 'wide',
       body: `<div class="row mb" style="gap:8px">${status(p.status)}<span class="muted small-t">${when(p)}</span></div>
-        ${p.mediaItems?.length ? `<div class="post-detail-media">${p.mediaItems.map((m) => `<img src="${esc(m.thumbUrl || m.url)}" alt="">`).join('')}</div>` : ''}
+        ${(p.previewItems || p.mediaItems)?.length ? `<div class="post-detail-media">${(p.previewItems || p.mediaItems).map((m) => `<img src="${esc(m.thumbUrl || m.url)}" alt="">`).join('')}</div>` : ''}
         <div class="card flat pad-s mt">${richText(p.caption || '') || '<i class="muted">Kein Text</i>'}${p.hashtags ? `<div class="mt">${richText(p.hashtags)}</div>` : ''}</div>
         <table class="table mt"><thead><tr><th>Kanal</th><th>Format</th><th>Status</th><th class="num">Aufrufe</th><th class="num">Likes</th><th class="num">Komm.</th><th class="num">Geteilt</th><th></th></tr></thead><tbody>
         ${pub.map((t) => `<tr><td><div class="row">${pf(t.platform, 's')}<span>${esc(t.account_name)}</span></div></td><td>${esc(store.platforms?.formats?.[t.format]?.label || t.format)}</td>

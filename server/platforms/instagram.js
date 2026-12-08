@@ -60,7 +60,7 @@ export default {
     return out;
   },
 
-  async publish(ctx, { target, media, caption }) {
+  async publish(ctx, { target, media, cover, caption }) {
     const token = tok(ctx);
     const fmt = target.format;
     let creationId;
@@ -71,7 +71,11 @@ export default {
     } else if (fmt === 'reel' || (media.length === 1 && media[0].type === 'video')) {
       const v = media.find((m) => m.type === 'video');
       if (!v) throw new PlatformError('Für ein Reel wird ein Video gebraucht.');
-      creationId = await createContainer(ctx, { media_type: 'REELS', video_url: needUrl(v), caption, share_to_feed: target.options?.share_to_feed === false ? 'false' : 'true' });
+      const p = { media_type: 'REELS', video_url: needUrl(v), caption, share_to_feed: target.options?.share_to_feed === false ? 'false' : 'true' };
+      // Cover: eigenes Bild (cover_url, JPEG) hat Vorrang vor dem Zeitpunkt im Video (thumb_offset in ms)
+      if (cover?.media) p.cover_url = needUrl(cover.media);
+      else if (cover?.ms != null) p.thumb_offset = String(cover.ms);
+      creationId = await createContainer(ctx, p);
     } else if (media.length > 1 || fmt === 'carousel') {
       const children = [];
       for (const m of media.slice(0, 10)) {

@@ -46,7 +46,7 @@ export default {
     return out;
   },
 
-  async publish(ctx, { post: p, target, media, caption, title }) {
+  async publish(ctx, { post: p, target, media, cover, caption, title }) {
     const boardId = target.options?.board_id;
     if (!boardId) throw new PlatformError('Bitte eine Pinterest-Pinnwand wählen.');
     const m = media[0];
@@ -73,7 +73,12 @@ export default {
         if (s.status === 'failed') throw new PlatformError('Pinterest konnte das Video nicht verarbeiten.');
         return undefined;
       }, { every: 4000, max: 150 });
-      body.media_source = { source_type: 'video_id', media_id: String(reg.media_id), cover_image_key_frame_time: 1 };
+      body.media_source = { source_type: 'video_id', media_id: String(reg.media_id) };
+      // Cover: eigenes Bild (Base64) oder Zeitpunkt im Video (Sekunden); ohne Angabe Sekunde 1 wie bisher
+      if (cover?.media) {
+        body.media_source.cover_image_content_type = cover.media.mime === 'image/png' ? 'image/png' : 'image/jpeg';
+        body.media_source.cover_image_data = fs.readFileSync(cover.media.path).toString('base64');
+      } else body.media_source.cover_image_key_frame_time = cover?.ms != null ? Math.floor(cover.ms / 1000) : 1;
     }
     const r = await post(`${API}/pins`, body, { headers: auth(ctx) });
     return { remote_id: String(r.id), remote_url: `https://www.pinterest.com/pin/${r.id}/` };

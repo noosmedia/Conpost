@@ -35,7 +35,7 @@ export default {
     return [{ remote_id: String(chat.id), name: chat.title || chat.username || 'Telegram-Kanal', handle: chat.username ? '@' + chat.username : '', avatar: '', kind: chat.type || 'channel', meta: { username: chat.username || '' } }];
   },
 
-  async publish(ctx, { media, caption }) {
+  async publish(ctx, { media, cover, caption }) {
     const c = ctx.credentials;
     const chat = chatId(c);
     let msg;
@@ -47,7 +47,11 @@ export default {
       const fd = new FormData();
       fd.set('chat_id', chat);
       if (caption) fd.set('caption', caption.slice(0, 1024));
-      if (m.type === 'video') { fd.set('video', fileBlob(m.path, m.mime), m.original_name || 'video.mp4'); fd.set('supports_streaming', 'true'); }
+      if (m.type === 'video') {
+        fd.set('video', fileBlob(m.path, m.mime), m.original_name || 'video.mp4'); fd.set('supports_streaming', 'true');
+        // Cover für das Video (sendVideo „cover“, Upload per attach://)
+        if (cover?.media) { fd.set('coverfile', fileBlob(cover.media.path, cover.media.mime), cover.media.original_name || 'cover.jpg'); fd.set('cover', 'attach://coverfile'); }
+      }
       else fd.set('photo', fileBlob(m.path, m.mime), m.original_name || 'bild.jpg');
       msg = await call(c, m.type === 'video' ? 'sendVideo' : 'sendPhoto', fd);
     } else {

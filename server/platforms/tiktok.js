@@ -102,7 +102,7 @@ export default {
     }
   },
 
-  async publish(ctx, { target, media, caption }) {
+  async publish(ctx, { target, media, cover, caption }) {
     const token = tokenOf(ctx);
     const info = await call(`${API}/post/publish/creator_info/query/`, { token, body: {} });
     const privacy = pickPrivacy(info.privacy_level_options || [], target.options?.privacy);
@@ -126,6 +126,8 @@ export default {
           post_info: {
             title: caption.slice(0, 2200), privacy_level: privacy,
             ...postSettings(target.options, info, false),
+            // Cover: TikTok nimmt nur ein Bild aus dem Video (Zeitpunkt in ms)
+            ...(cover?.ms != null ? { video_cover_timestamp_ms: cover.ms } : {}),
           },
           source_info: { source: 'FILE_UPLOAD', video_size: size, chunk_size: chunkSize, total_chunk_count: total },
         },

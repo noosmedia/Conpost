@@ -92,7 +92,17 @@ function shapePost(p, withTargets = true) {
   out.mediaItems = out.media.map(getMedia).filter(Boolean).map(({ path: _p, ...m }) => m);
   if (withTargets) {
     out.targets = db.prepare(`SELECT t.*, a.platform, a.name AS account_name, a.handle, a.avatar, a.demo AS account_demo FROM post_targets t
-      JOIN accounts a ON a.id = t.account_id WHERE t.post_id = ? ORDER BY t.id`).all(p.id).map((t) => ({ ...t, options: J(t.options, {}) }));
+      JOIN accounts a ON a.id = t.account_id WHERE t.post_id = ? ORDER BY t.id`).all(p.id).map((t) => {
+      const options = J(t.options, {});
+      const strip = (m) => { if (!m) return null; const { path: _p, ...rest } = m; return rest; };
+      return {
+        ...t, options,
+        mediaItems: (Array.isArray(options.media) ? options.media : []).map(Number).map(getMedia).filter(Boolean).map(strip),
+        coverItem: options.cover_media ? strip(getMedia(Number(options.cover_media))) : null,
+      };
+    });
+    // Vorschaubild für Listen: gemeinsame Medien, sonst die eigenen Medien des ersten Kanals
+    out.previewItems = out.mediaItems.length ? out.mediaItems : (out.targets.find((t) => t.mediaItems.length)?.mediaItems || []);
   }
   return out;
 }
@@ -347,7 +357,7 @@ function overview(days = 30) {
       (t.likes + t.comments * 2 + t.shares * 3 + t.saves * 2) AS score
     FROM post_targets t JOIN accounts a ON a.id = t.account_id JOIN posts p ON p.id = t.post_id
     WHERE t.status = 'published' AND t.published_at > ? ORDER BY score DESC, t.views DESC LIMIT 6`).all(since)
-    .map((t) => ({ ...t, thumb: getMedia(J(t.media, [])[0])?.thumbUrl || null }));
+    .map((t) => ({ ...t, thumb: getMedia(J(t.options, {}).media?.[0] ?? J(t.media, [])[0])?.thumbUrl || null }));
   const upcoming = db.prepare("SELECT * FROM posts WHERE status IN ('scheduled','queued') ORDER BY scheduled_at ASC LIMIT 8").all().map((p) => shapePost(p));
   const recentComments = db.prepare(`SELECT c.*, a.platform, a.name AS account_name FROM comments c JOIN accounts a ON a.id = c.account_id
     WHERE c.status IN ('new','read') ORDER BY c.created_at DESC LIMIT 6`).all();
@@ -384,7 +394,7 @@ function accountDetail(id, days) {
   const series = dl.map((d) => ({ day: d, ...(map[d] || {}) }));
   const posts = db.prepare(`SELECT t.*, p.title, p.caption, p.media FROM post_targets t JOIN posts p ON p.id = t.post_id
     WHERE t.account_id = ? AND t.status = 'published' ORDER BY t.published_at DESC LIMIT 100`).all(a.id)
-    .map((t) => ({ ...t, thumb: getMedia(J(t.media, [])[0])?.thumbUrl || null }));
+    .map((t) => ({ ...t, thumb: getMedia(J(t.options, {}).media?.[0] ?? J(t.media, [])[0])?.thumbUrl || null }));
   return { account: shapeAccount(a), series, posts };
 }
 
@@ -673,7 +683,7 @@ route('POST', '/api/posts/validate', async (req) => {
   for (const t of b.targets || []) {
     const a = db.prepare('SELECT * FROM accounts WHERE id = ?').get(t.account_id);
     if (!a) continue;
-    out[t.account_id] = { problems: validateTarget(post, { ...t, options: JSON.stringify(t.options || {}) }, a, mediaRows), caption: captionFor(post, a.platform) };
+    out[t.account_id] = { problems: validateTarget(post, { ...t, options: JSON.stringify(t.options || {}) }, a, mediaRows), caption: captionFor(post, a.platform, t.options || {}) };
   }
   return out;
 });

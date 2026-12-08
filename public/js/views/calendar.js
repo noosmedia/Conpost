@@ -30,7 +30,7 @@ function title() {
 
 function postCard(p, compact = false) {
   const t = when(p);
-  const thumb = p.mediaItems?.[0]?.thumbUrl;
+  const thumb = (p.previewItems || p.mediaItems)?.[0]?.thumbUrl;
   const plats = [...new Set((p.targets || []).map((x) => x.platform))];
   return `<div class="cal-post st-${p.status}" data-id="${p.id}" draggable="${movable(p)}" data-tip="${esc((p.title || p.caption || 'Ohne Titel').slice(0, 80))} – ${STATUS_LABEL[p.status] || p.status}">
     ${thumb && !compact ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : ''}

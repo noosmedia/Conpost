@@ -41,6 +41,23 @@
 .cmp-tt .block { display: block; }
 .cmp-tt .check.is-off { opacity: .45; cursor: not-allowed; }
 .cmp-tt .warn-t { color: var(--warn); }
+.cmp-cust { gap: 12px; }
+.cmp-cust-sec { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--stroke); }
+.cmp-cust-sec .block { display: block; }
+.cmp-cust .mt-s { margin-top: 2px; }
+.cmp-cust-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cmp-cust-mi { position: relative; width: 64px; height: 64px; border-radius: 10px; overflow: hidden; background: var(--glass-2); border: 1px solid var(--stroke); }
+.cmp-cust-mi img, .cmp-cust-mi .thumb { width: 100%; height: 100%; object-fit: cover; }
+.cmp-cust-mi .cmp-mi-x { opacity: 1; }
+.cmp-cv-frame { display: flex; align-items: center; gap: 14px; }
+.cmp-cv-frame video { width: 72px; height: 128px; object-fit: cover; border-radius: 10px; background: #000; border: 1px solid var(--stroke); flex: none; }
+.cmp-cv-frame .grow { display: grid; gap: 6px; }
+.cmp-cv-range { width: 100%; accent-color: var(--a2); }
+.cmp-cust-btn { position: relative; }
+.cmp-cust-btn.on { background: var(--glass-2); }
+.cmp-cust-dot { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--a2); }
+.cmp-target .cmp-cust-btn { margin-left: auto; }
+.cmp-target .cmp-cust-btn + .cmp-warn-dot, .cmp-target .cmp-cust-btn + .cmp-ok-dot { margin-left: 0; }
 .cmp-foot-tt { max-width: 360px; line-height: 1.4; text-align: right; }
 .cmp-foot-tt:empty { display: none; }
 .cmp-target.pub { opacity: .8; }

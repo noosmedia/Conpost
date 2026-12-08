@@ -83,7 +83,7 @@ function drawCharts() {
 function upcomingHtml() {
   if (!data.upcoming.length) return `<div class="empty" style="padding:24px">${icon('calendar')}<p style="margin:8px 0 12px">Nichts geplant.</p><button class="btn small" data-act="compose">${icon('plus')}<span>Beitrag planen</span></button></div>`;
   return `<div class="timeline">${data.upcoming.map((p, i) => {
-    const th = p.mediaItems?.[0]?.thumbUrl;
+    const th = (p.previewItems || p.mediaItems)?.[0]?.thumbUrl;
     const plats = [...new Set((p.targets || []).map((t) => t.platform))];
     return `<div class="tl-item reveal" style="--i:${i}" data-post="${p.id}">
       <div class="tl-time"><b>${esc(timeOnly(p.scheduled_at))}</b><span>${esc(relTime(p.scheduled_at))}</span></div>

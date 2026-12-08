@@ -77,11 +77,11 @@ function drawQueue() {
     <div class="card-head"><h3>${icon('queue')}Warteschlange</h3><span class="sub">${posts.length} Beiträge · Reihenfolge per Ziehen ändern</span>
       <div class="right"><button class="btn small" id="reflow" data-tip="Lücken schließen und Beiträge auf die nächsten freien Zeiten verteilen">${icon('refresh')}Neu verteilen</button></div></div>
     <div class="q-list">${posts.map((p, i) => {
-      const thumb = p.mediaItems?.[0]?.thumbUrl;
+      const thumb = (p.previewItems || p.mediaItems)?.[0]?.thumbUrl;
       return `<div class="q-item reveal" style="--i:${i}" draggable="true" data-id="${p.id}">
         <span class="q-grip">${icon('grip')}</span>
         <span class="q-num">${i + 1}</span>
-        <div class="thumb">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : icon(p.mediaItems?.length ? 'film' : 'text')}</div>
+        <div class="thumb">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : icon((p.previewItems || p.mediaItems)?.length ? 'film' : 'text')}</div>
         <div class="grow" style="min-width:0">
           <div class="ellipsis"><b>${esc(p.title || p.caption || 'Ohne Titel')}</b></div>
           <div class="row small-t muted" style="gap:8px;margin-top:3px">${icon('clock')}<span>${esc(dateTime(p.scheduled_at))}</span><span>·</span><span>${esc(relTime(p.scheduled_at))}</span></div>

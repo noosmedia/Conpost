@@ -1,7 +1,7 @@
 // Automatik: Veröffentlichen, Warteschlange, Statistiken, Kommentare, Auto-Antworten
 import { EventEmitter } from 'node:events';
 import { db, J, getSettings, setSettings, log, dayKey } from './db.js';
-import { PLATFORMS } from './platforms/catalog.js';
+import { PLATFORMS, FORMATS } from './platforms/catalog.js';
 import { withAccount, adapter } from './platforms/index.js';
 import { getMedia, publicMediaUrl } from './media.js';
 import { mediaHostConfigured, stageMedia, unstage, cleanupStale } from './mediahost.js';
@@ -14,10 +14,11 @@ export const emit = (type, data = {}) => events.emit('event', { type, ...data, a
 const busy = new Set(); // Beiträge, die gerade veröffentlicht werden
 
 // ------------------------------------------------------------------ Text je Plattform
-export function captionFor(post, platform) {
+// opts = Einstellungen des Ziels (eigene Hashtags je Plattform: own_hashtags + hashtags)
+export function captionFor(post, platform, opts = {}) {
   const ov = J(post.overrides, {});
   let text = (ov[platform] ?? post.caption ?? '').trim();
-  const tags = (post.hashtags || '').trim();
+  const tags = (opts.own_hashtags ? String(opts.hashtags || '') : (post.hashtags || '')).trim();
   if (tags && !ov[platform]) text = text ? `${text}\n\n${tags}` : tags;
   const sig = (getSettings().signature || '').trim();
   if (sig && !ov[platform] && platform !== 'x' && platform !== 'bluesky') text = text ? `${text}\n\n${sig}` : sig;
@@ -25,11 +26,58 @@ export function captionFor(post, platform) {
 }
 
 // Prüft einen Beitrag gegen die Grenzen der Plattformen (wird auch von der Oberfläche benutzt)
-export function validateTarget(post, target, account, mediaRows) {
+// Medien eines Ziels: eigene Zuweisung (options.media) oder die gemeinsamen Medien des Beitrags
+export function targetMedia(target, postMedia) {
+  const o = J(target.options, target.options || {});
+  if (Array.isArray(o.media) && o.media.length) return o.media.map(Number).map(getMedia).filter(Boolean);
+  return postMedia;
+}
+
+// Cover eines Ziels: eigenes Bild (cover_media) oder Zeitpunkt im Video (cover_ms)
+export function targetCover(target) {
+  const o = J(target.options, target.options || {});
+  const media = o.cover_media ? getMedia(Number(o.cover_media)) : null;
+  const ms = o.cover_ms != null && o.cover_ms !== '' ? Math.max(0, Math.round(Number(o.cover_ms))) : null;
+  return media || ms != null ? { media, ms } : null;
+}
+
+const ratioTxt = (r) => (r >= 1 ? `${r.toFixed(2).replace('.', ',')}:1` : `1:${(1 / r).toFixed(2).replace('.', ',')}`);
+
+// Prüft eine Datei gegen die Vorgaben der Beitragsart (SPECS im Katalog)
+function specProblems(p, fmt, rows) {
+  const out = [];
+  const spec = p.specs?.[fmt] || {};
+  for (const m of rows) {
+    const s = spec[m.type];
+    if (!s) continue;
+    const what = m.type === 'video' ? 'Video' : 'Bild';
+    const label = `${p.name} ${FORMATS[fmt]?.label || fmt}`;
+    if (m.width && m.height && (s.min != null || s.max != null)) {
+      const r = m.width / m.height;
+      if ((s.min != null && r < s.min - 0.01) || (s.max != null && r > s.max + 0.01)) {
+        out.push(`${label}: ${what} hat das Seitenverhältnis ${ratioTxt(r)} (${m.width}x${m.height}) – erwartet ${s.ratio || 'anderes Format'}`);
+      }
+    }
+    if (s.minPx && m.width && m.height && (Math.min(m.width, m.height) < Math.min(...s.minPx) || Math.max(m.width, m.height) < Math.max(...s.minPx))) {
+      out.push(`${label}: ${what} ist zu klein (${m.width}x${m.height}, mindestens ${s.minPx.join('x')})`);
+    }
+    if (s.maxPx && m.width && m.height && Math.max(m.width, m.height) > s.maxPx) out.push(`${label}: ${what} ist zu groß (${m.width}x${m.height}, höchstens ${s.maxPx} Pixel)`);
+    if (m.type === 'video' && m.duration) {
+      if (s.minSec && m.duration < s.minSec - 0.05) out.push(`${label}: Video zu kurz (${m.duration.toFixed(1).replace('.', ',')} s, mindestens ${String(s.minSec).replace('.', ',')} s)`);
+      if (s.maxSec && m.duration > s.maxSec + 0.5) out.push(`${label}: Video zu lang (${Math.round(m.duration)} s, höchstens ${s.maxSec} s)`);
+    }
+    if (s.maxMB && m.size && m.size > s.maxMB * 1024 * 1024) out.push(`${label}: ${what} zu groß (${Math.round(m.size / 1048576)} MB, höchstens ${s.maxMB} MB)`);
+  }
+  return out;
+}
+
+export function validateTarget(post, target, account, postMedia) {
   const p = PLATFORMS[account.platform];
   const problems = [];
   if (!p) return ['Unbekannte Plattform'];
-  const text = captionFor(post, account.platform);
+  const opts = J(target.options, target.options || {});
+  const mediaRows = targetMedia(target, postMedia);
+  const text = captionFor(post, account.platform, opts);
   if (p.captionMax && text.length > p.captionMax) problems.push(`Text zu lang für ${p.name} (${text.length}/${p.captionMax} Zeichen)`);
   if (p.hashtagMax && (text.match(/#[\p{L}\p{N}_]+/gu) || []).length > p.hashtagMax) problems.push(`Höchstens ${p.hashtagMax} Hashtags bei ${p.name}`);
   const fmt = target.format;
@@ -42,10 +90,16 @@ export function validateTarget(post, target, account, mediaRows) {
   if (!p.media.video && vids.length) problems.push(`${p.name} nimmt hier keine Videos`);
   if (!p.media.image && imgs.length) problems.push(`${p.name} nimmt keine Bilder`);
   if (p.media.maxImages && imgs.length > p.media.maxImages) problems.push(`Höchstens ${p.media.maxImages} Bilder bei ${p.name}`);
-  const maxSec = p.media.videoMaxSec?.[fmt];
-  for (const v of vids) if (maxSec && v.duration && v.duration > maxSec + 0.5) problems.push(`Video zu lang für ${p.name} ${fmt} (${Math.round(v.duration)} s, max. ${maxSec} s)`);
-  if (fmt === 'short' || fmt === 'reel' || fmt === 'story') {
-    for (const v of vids) if (v.width && v.height && v.width > v.height) problems.push(`${p.name} ${fmt}: besser ein senkrechtes Video (9:16)`);
+  problems.push(...specProblems(p, fmt, mediaRows));
+  const cover = targetCover(target);
+  if (cover && vids.length) {
+    const cv = p.cover || {};
+    if (cover.media && !(cv.image || []).includes(fmt)) problems.push(`${p.name} ${FORMATS[fmt]?.label || fmt}: ein eigenes Cover-Bild nimmt die Plattform hier nicht an`);
+    if (cover.media && cover.media.type !== 'image') problems.push(`${p.name}: Das Cover muss ein Bild sein`);
+    if (cover.media && account.platform === 'instagram' && !/jpe?g/i.test(cover.media.mime || '')) problems.push('Instagram: Das Cover-Bild muss eine JPEG-Datei sein');
+    if (cover.media && account.platform === 'instagram' && cover.media.size > 8 * 1048576) problems.push('Instagram: Das Cover-Bild darf höchstens 8 MB groß sein');
+    if (!cover.media && cover.ms != null && !(cv.frame || []).includes(fmt)) problems.push(`${p.name} ${FORMATS[fmt]?.label || fmt}: ein Bild aus dem Video als Cover ist hier nicht möglich`);
+    if (!cover.media && cover.ms != null && vids[0]?.duration && cover.ms / 1000 > vids[0].duration) problems.push(`${p.name}: Der Cover-Zeitpunkt liegt hinter dem Videoende`);
   }
   if (p.needsPublicMedia && mediaRows.length && !getSettings().publicBaseUrl && !mediaHostConfigured()) problems.push(`${p.name} braucht für Medien eine Medienablage (Einstellungen → Medienablage)`);
   if (account.platform === 'pinterest' && !J(target.options, {}).board_id) problems.push('Bitte eine Pinterest-Pinnwand wählen');
@@ -83,14 +137,24 @@ export async function publishPost(postId, { onlyFailed = false } = {}) {
     const mediaRows = J(post.media, []).map(getMedia).filter(Boolean);
     const targets = db.prepare(`SELECT t.*, a.platform, a.name AS account_name FROM post_targets t JOIN accounts a ON a.id = t.account_id
       WHERE t.post_id = ? AND t.status IN (${onlyFailed ? "'failed'" : "'pending','failed'"})`).all(postId);
+    const tMedia = new Map(targets.map((t) => [t.id, targetMedia(t, mediaRows)]));
+    const tCover = new Map(targets.map((t) => [t.id, targetCover(t)]));
 
     // Plattformen, die Medien selbst über eine öffentliche Adresse abholen: Dateien kurz in die Medienablage legen
-    const needsUrl = (platform) => PLATFORMS[platform]?.needsPublicMedia || (platform === 'tiktok' && mediaRows.some((m) => m.type === 'image'));
+    const needsUrl = (t) => PLATFORMS[t.platform]?.needsPublicMedia || (t.platform === 'tiktok' && tMedia.get(t.id).some((m) => m.type === 'image'));
+    const toStage = new Map();
+    for (const t of targets) {
+      if (!needsUrl(t)) continue;
+      for (const m of tMedia.get(t.id)) toStage.set(m.id, m);
+      const c = tCover.get(t.id);
+      if (c?.media && t.platform === 'instagram') toStage.set(c.media.id, c.media);
+    }
     let staged = { urls: new Map(), names: [] };
     let stageError = null;
-    if (mediaRows.length && mediaHostConfigured() && targets.some((t) => needsUrl(t.platform))) {
-      try { staged = await stageMedia(mediaRows); } catch (e) { stageError = e; }
+    if (toStage.size && mediaHostConfigured()) {
+      try { staged = await stageMedia([...toStage.values()]); } catch (e) { stageError = e; }
     }
+    const withUrl = (m) => (m ? { ...m, url: staged.urls.get(m.id) || publicMediaUrl(m) } : m);
 
     await Promise.all(targets.map(async (t) => {
       const account = db.prepare('SELECT * FROM accounts WHERE id = ?').get(t.account_id);
@@ -98,13 +162,16 @@ export async function publishPost(postId, { onlyFailed = false } = {}) {
       db.prepare("UPDATE post_targets SET status = 'publishing', attempts = attempts + 1, error = NULL WHERE id = ?").run(t.id);
       emit('target', { id: t.id, post: postId, status: 'publishing' });
       try {
-        const problems = validateTarget(post, t, account, mediaRows).filter((p) => !p.startsWith('Höchstens') || true);
-        const hard = problems.filter((p) => !/besser ein senkrechtes/.test(p));
-        if (hard.length) throw new Error(hard.join(' · '));
-        if (stageError && needsUrl(account.platform)) throw stageError;
-        const media = mediaRows.map((m) => ({ ...m, url: staged.urls.get(m.id) || publicMediaUrl(m) }));
-        const caption = captionFor(post, account.platform);
-        const res = await withAccount(account, (ad, ctx) => ad.publish(ctx, { post, target: { ...t, options: J(t.options, {}) }, media, caption, title: post.title || '' }));
+        const problems = validateTarget(post, t, account, mediaRows);
+        if (problems.length) throw new Error(problems.join(' · '));
+        if (stageError && needsUrl(t)) throw stageError;
+        const media = tMedia.get(t.id).map(withUrl);
+        const c = tCover.get(t.id);
+        const cover = c ? { media: withUrl(c.media), ms: c.ms } : null;
+        const opts = J(t.options, {});
+        const caption = captionFor(post, account.platform, opts);
+        const res = await withAccount(account, (ad, ctx) => ad.publish(ctx, { post, target: { ...t, options: opts }, media, cover, caption, title: post.title || '' }));
+        for (const w of res?.warnings || []) log('error', `${name} (${account.name}): ${w}`, account.platform, postId);
         db.prepare("UPDATE post_targets SET status = 'published', remote_id = ?, remote_url = ?, published_at = ?, error = NULL WHERE id = ?")
           .run(res?.remote_id || null, res?.remote_url || null, Date.now(), t.id);
         log('publish', `Veröffentlicht auf ${name} (${account.name})`, account.platform, postId);
@@ -128,7 +195,8 @@ export async function publishPost(postId, { onlyFailed = false } = {}) {
     const status = postStatusFromTargets(postId);
     db.prepare('UPDATE posts SET status = ?, published_at = CASE WHEN ? IN (\'published\',\'partial\') THEN ? ELSE published_at END, updated_at = ? WHERE id = ?')
       .run(status, status, Date.now(), Date.now(), postId);
-    for (const m of mediaRows) db.prepare('UPDATE media SET used_count = used_count + 1 WHERE id = ?').run(m.id);
+    const used = new Set([...tMedia.values()].flat().map((m) => m.id));
+    for (const id of used) db.prepare('UPDATE media SET used_count = used_count + 1 WHERE id = ?').run(id);
     emit('post', { id: postId, status });
     return status;
   } finally {

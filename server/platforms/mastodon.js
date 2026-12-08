@@ -32,11 +32,13 @@ export default {
     return [{ remote_id: `${host}:${a.id}`, name: a.display_name || a.username, handle: `${a.acct}@${host}`, avatar: a.avatar || '', kind: 'profile', meta: { id: a.id, acct: a.acct, host } }];
   },
 
-  async publish(ctx, { media, caption }) {
+  async publish(ctx, { media, cover, caption }) {
     const ids = [];
     for (const m of media.slice(0, 4)) {
       const fd = new FormData();
       fd.set('file', fileBlob(m.path, m.mime), m.original_name || 'datei');
+      // Cover für Videos (Parameter „thumbnail“, seit Mastodon 3.2)
+      if (m.type === 'video' && cover?.media) fd.set('thumbnail', fileBlob(cover.media.path, cover.media.mime), cover.media.original_name || 'cover.jpg');
       const r = await post(`${base(ctx.credentials)}/api/v2/media`, fd, { headers: auth(ctx), timeout: 15 * 60000 });
       // 202 = wird noch verarbeitet → warten, bis eine Adresse da ist
       if (!r.url) {

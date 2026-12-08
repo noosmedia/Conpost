@@ -23,6 +23,25 @@ function defaultFormat(p, media) {
   return fm.includes('text') ? 'text' : fm[0];
 }
 
+const secTxt = (x) => (x >= 60 ? `${Math.floor(x / 60)} min${x % 60 ? ` ${x % 60} s` : ''}` : `${String(x).replace('.', ',')} s`);
+// Erwartetes Format einer Beitragsart als Text (aus den Vorgaben im Katalog)
+function specText(p, fmt) {
+  const sp = p.specs?.[fmt] || {};
+  const part = (s, what) => {
+    if (!s) return '';
+    const bits = [];
+    if (s.ratio) bits.push(s.ratio);
+    if (s.minSec && s.maxSec) bits.push(`${secTxt(s.minSec)} bis ${secTxt(s.maxSec)}`);
+    else if (s.maxSec) bits.push(`bis ${secTxt(s.maxSec)}`);
+    if (s.minPx) bits.push(`mind. ${s.minPx.join('x')} px`);
+    if (s.maxMB) bits.push(`höchstens ${s.maxMB >= 1024 ? `${s.maxMB / 1024} GB` : `${s.maxMB} MB`}`);
+    if (s.maxCount) bits.push(`bis ${s.maxCount} Stück`);
+    return bits.length ? `${what}: ${bits.join(' · ')}` : '';
+  };
+  const out = [part(sp.video, 'Video'), part(sp.image, 'Bild')].filter(Boolean);
+  return { text: out.join('   '), src: sp.src || '' };
+}
+
 function nextHour() {
   const d = new Date();
   d.setMinutes(0, 0, 0);
@@ -50,7 +69,7 @@ export async function openComposer(opts = {}) {
       });
       for (const t of p.targets || []) {
         if (opts.id && t.status === 'published') st.published.set(t.account_id, t);
-        else st.targets.set(t.account_id, { format: t.format, options: t.options || {} });
+        else st.targets.set(t.account_id, { format: t.format, options: t.options || {}, ownMedia: t.mediaItems || [], own: !!(t.mediaItems || []).length, coverObj: t.coverItem || null });
       }
       if (opts.id) st.id = p.id;
       else st.title = st.title ? `${st.title} (Kopie)` : '';
@@ -188,7 +207,7 @@ export async function openComposer(opts = {}) {
     if (!info || info === 'loading') return `<div class="cmp-tt muted small-t">TikTok-Konto wird abgefragt …</div>`;
     if (info.blocked) return `<div class="cmp-tt"><div class="notice warn">${icon('alert')}<div>${esc(info.error || 'TikTok erlaubt gerade keinen Beitrag.')}</div></div></div>`;
     const o = t.options;
-    const photo = !st.media.some((x) => x.type === 'video') && st.media.some((x) => x.type === 'image');
+    const photo = !effMedia(id).some((x) => x.type === 'video') && effMedia(id).some((x) => x.type === 'image');
     const bc = o.commercial && o.brand_content;
     const opts = (info.privacy_level_options || []).map((v) => {
       const off = bc && v === 'SELF_ONLY';
@@ -228,8 +247,78 @@ export async function openComposer(opts = {}) {
       : `Mit dem Veröffentlichen auf TikTok stimmst du der <a href="${TT_MUSIC}" target="_blank">Musiknutzungsbestätigung</a> von TikTok zu.`;
   }
 
+  // Medien, die ein Kanal bekommt: eigene Datei(en) oder die gemeinsamen Medien
+  const effMedia = (id) => { const t = st.targets.get(id); return t?.own && t.ownMedia?.length ? t.ownMedia : st.media; };
+  const coverMode = (t) => t.coverMode || (t.options.cover_media ? 'image' : t.options.cover_ms != null && t.options.cover_ms !== '' ? 'frame' : 'auto');
+  const isCustom = (t) => (t.own && t.ownMedia?.length) || coverMode(t) !== 'auto' || t.options.own_hashtags || (t.options.tags || '').trim();
+
+  function custPanel(id, t, a, p) {
+    const sp = specText(p, t.format);
+    const list = effMedia(id);
+    const vid = list.find((x) => x.type === 'video');
+    const cv = p.cover || {};
+    const canImg = (cv.image || []).includes(t.format);
+    const canFrame = (cv.frame || []).includes(t.format);
+    const mode = coverMode(t);
+    const own = !!t.own;
+    const thumbs = (arr, kind) => arr.map((mm, i) => `<div class="cmp-cust-mi">${mm.thumbUrl ? `<img src="${esc(mm.thumbUrl)}" alt="">` : `<div class="thumb">${icon('film')}</div>`}
+      ${mm.type === 'video' ? `<span class="cmp-mi-badge">${icon('play')}${duration(mm.duration)}</span>` : ''}
+      <button class="cmp-mi-x" data-acc="${id}" data-rm-${kind}="${i}" data-tip="Entfernen">${icon('x')}</button></div>`).join('');
+    let cover = '';
+    if (vid && (canImg || canFrame)) {
+      const ms = Number(t.options.cover_ms) || 0;
+      cover = `<div class="cmp-cust-sec"><div class="cmp-tt-row"><b class="small-t">Cover</b>
+        <div class="seg cmp-cv-mode">
+          <button class="${mode === 'auto' ? 'on' : ''}" data-acc="${id}" data-cv="auto">Automatisch</button>
+          ${canFrame ? `<button class="${mode === 'frame' ? 'on' : ''}" data-acc="${id}" data-cv="frame">Bild aus dem Video</button>` : ''}
+          ${canImg ? `<button class="${mode === 'image' ? 'on' : ''}" data-acc="${id}" data-cv="image">Eigenes Bild</button>` : ''}
+        </div>
+        ${!canImg ? `<span class="muted small-t">${esc(p.name)} nimmt hier kein eigenes Cover-Bild an.</span>` : ''}</div>
+        ${mode === 'frame' ? `<div class="cmp-cv-frame"><video src="${esc(vid.url)}" muted playsinline preload="auto" data-acc="${id}" data-ms="${ms}"></video>
+          <div class="grow"><input type="range" class="cmp-cv-range" data-acc="${id}" min="0" max="${Math.max(0, Math.floor((vid.duration || 0) * 1000) - 100)}" step="100" value="${ms}">
+          <span class="small-t muted">Bild bei <b class="cmp-cv-t">${(ms / 1000).toFixed(1).replace('.', ',')} s</b></span></div></div>` : ''}
+        ${mode === 'image' ? `<div class="cmp-cust-strip">${t.coverObj ? thumbs([t.coverObj], 'cover') : ''}
+          <button class="btn tiny cmp-cv-up" data-acc="${id}">${icon('upload')}<span>Bild hochladen</span></button>
+          <button class="btn tiny ghost cmp-cv-lib" data-acc="${id}">${icon('images')}<span>Aus Mediathek</span></button>
+          ${a.platform === 'instagram' ? '<span class="muted small-t">JPEG, höchstens 8 MB, am besten 9:16</span>' : ''}</div>` : ''}
+      </div>`;
+    } else if (vid && a.platform !== 'tiktok' && !canImg && !canFrame) {
+      cover = `<div class="cmp-cust-sec small-t muted">Für ${esc(p.name)} ${esc(formats[t.format]?.label || t.format)} lässt sich kein Cover festlegen.</div>`;
+    }
+    const ov = (st.overrides[a.platform] || '').trim();
+    return `<div class="cmp-tt cmp-cust">
+      <div class="cmp-tt-row small-t"><b>Erwartetes Format</b><span class="muted">${esc(sp.text || 'Die Plattform nennt hier keine festen Vorgaben.')}${sp.src ? ` (${esc(sp.src)})` : ''}</span></div>
+      <div class="cmp-cust-sec"><div class="cmp-tt-row"><b class="small-t">Medien für diesen Kanal</b>
+        <div class="seg cmp-own-mode"><button class="${own ? '' : 'on'}" data-acc="${id}" data-own="0">Gemeinsame Medien</button><button class="${own ? 'on' : ''}" data-acc="${id}" data-own="1">Eigene Datei</button></div></div>
+        ${own ? `<div class="cmp-cust-strip">${thumbs(t.ownMedia || [], 'own')}
+          <button class="btn tiny cmp-own-up" data-acc="${id}">${icon('upload')}<span>Hochladen</span></button>
+          <button class="btn tiny ghost cmp-own-lib" data-acc="${id}">${icon('images')}<span>Aus Mediathek</span></button></div>
+          ${!(t.ownMedia || []).length ? '<span class="muted small-t">Noch keine Datei – bis dahin bekommt dieser Kanal die gemeinsamen Medien.</span>' : ''}` : ''}
+      </div>
+      ${cover}
+      <div class="cmp-cust-sec"><label class="check"><input type="checkbox" class="cmp-c-opt" data-acc="${id}" data-opt="own_hashtags" ${t.options.own_hashtags ? 'checked' : ''}> Eigene Hashtags für diesen Kanal</label>
+        ${t.options.own_hashtags ? `<input class="input mt-s cmp-c-txt" data-acc="${id}" data-opt="hashtags" value="${esc(t.options.hashtags || '')}" placeholder="#thema #nische (leer = keine Hashtags)">` : ''}
+        ${ov ? `<span class="muted small-t block">Für ${esc(PF_NAMES[a.platform])} ist ein eigener Text eingetragen – dort werden keine Hashtags angehängt.</span>` : ''}</div>
+      ${a.platform === 'youtube' ? `<div class="cmp-cust-sec"><label class="small-t"><b>YouTube-Tags</b> <span class="muted">(Suchbegriffe, für Zuschauer unsichtbar, durch Komma getrennt, zusammen höchstens 500 Zeichen)</span></label>
+        <input class="input mt-s cmp-c-txt" data-acc="${id}" data-opt="tags" value="${esc(t.options.tags || '')}" placeholder="Leer = Conpost nimmt die Hashtags ohne #"></div>` : ''}
+    </div>`;
+  }
+
   function renderTargets() {
     const box = $('.cmp-targets');
+    // Fokus in Textfeldern über das Neuzeichnen retten
+    const ae = document.activeElement;
+    const keep = ae && box.contains(ae) && ae.matches('input.cmp-c-txt') ? { acc: ae.dataset.acc, opt: ae.dataset.opt, a: ae.selectionStart, b: ae.selectionEnd } : null;
+    // Während in einem Feld getippt wird, nur die Prüfzeichen auffrischen (sonst gehen Tastendrücke verloren)
+    if (keep) {
+      for (const row of box.querySelectorAll('.cmp-target[data-row]')) {
+        const probs = st.problems[row.dataset.row] || [];
+        row.classList.toggle('warn', probs.length > 0);
+        const dot = row.querySelector('.cmp-warn-dot, .cmp-ok-dot');
+        if (dot) dot.outerHTML = probs.length ? `<span class="cmp-warn-dot" data-tip="${esc(probs.join(' · '))}">${icon('alert')}</span>` : `<span class="cmp-ok-dot" data-tip="Passt">${icon('check')}</span>`;
+      }
+      return;
+    }
     const rows = [...st.targets.entries()].map(([id, t]) => {
       const a = accounts.find((x) => x.id === id);
       if (!a) return '';
@@ -249,17 +338,36 @@ export async function openComposer(opts = {}) {
         extra += `<select class="select cmp-opt" data-acc="${id}" data-opt="privacy" style="height:32px;max-width:160px">
           ${PRIVACY[a.platform].map(([v, l]) => `<option value="${v}" ${(t.options.privacy || def) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
       }
-      return `<div class="cmp-target ${probs.length ? 'warn' : ''}">
+      return `<div class="cmp-target ${probs.length ? 'warn' : ''}" data-row="${id}">
         ${pf(a.platform, 's')}<b class="ellipsis" style="max-width:140px">${esc(a.name || a.handle)}</b>
         <div class="seg cmp-fmt">${p.formats.map((f) => `<button class="${t.format === f ? 'on' : ''}" data-acc="${id}" data-fmt="${f}">${icon(formats[f]?.icon || 'image')}${esc(formats[f]?.label || f)}</button>`).join('')}</div>
         ${extra}
+        <button class="btn tiny ghost cmp-cust-btn ${t.open ? 'on' : ''}" data-acc="${id}">${icon('sliders')}<span>Anpassen</span>${isCustom(t) ? '<i class="cmp-cust-dot"></i>' : ''}</button>
         ${probs.length ? `<span class="cmp-warn-dot" data-tip="${esc(probs.join(' · '))}">${icon('alert')}</span>` : `<span class="cmp-ok-dot" data-tip="Passt">${icon('check')}</span>`}
-      </div>${a.platform === 'tiktok' ? tiktokPanel(id, t) : ''}`;
+      </div>${t.open ? custPanel(id, t, a, p) : ''}${a.platform === 'tiktok' ? tiktokPanel(id, t) : ''}`;
     }).join('');
     const pubRows = [...st.published.values()].map((t) => `<div class="cmp-target pub">${pf(t.platform, 's')}<b>${esc(t.account_name)}</b>${status('published')}
       ${t.remote_url ? `<a href="${esc(t.remote_url)}" target="_blank" class="small-t">${icon('external')} ansehen</a>` : ''}</div>`).join('');
     box.innerHTML = rows + pubRows;
+    box.querySelectorAll('.cmp-cv-frame video').forEach((v) => v.addEventListener('loadedmetadata', () => { v.currentTime = Number(v.dataset.ms || 0) / 1000; }, { once: true }));
+    if (keep) {
+      const el = box.querySelector(`input.cmp-c-txt[data-acc="${keep.acc}"][data-opt="${keep.opt}"]`);
+      if (el) { el.focus(); try { el.setSelectionRange(keep.a, keep.b); } catch {} }
+    }
   }
+
+  // Format eines Kanals an seine Medien anpassen, wenn das bisherige nicht mehr passt
+  function fixFormat(id, t) {
+    const a = accounts.find((x) => x.id === id);
+    const p = platform(a.platform);
+    const list = effMedia(id);
+    const hasVideo = list.some((x) => x.type === 'video');
+    if ((VIDEO_FORMATS.includes(t.format) && !hasVideo) || (t.format === 'text' && list.length) || (!VIDEO_FORMATS.includes(t.format) && hasVideo && t.format !== 'story' && t.format !== 'pin') || (t.format === 'carousel' && list.length < 2)) {
+      t.format = defaultFormat(p, list);
+    }
+  }
+  const targetChanged = () => { renderTargets(); renderPreview(); validate(); };
+
   root.addEventListener('click', (e) => {
     const b = e.target.closest('.cmp-fmt button');
     if (!b) return;
@@ -281,6 +389,72 @@ export async function openComposer(opts = {}) {
     if (s.dataset.opt === 'commercial' && !s.checked) { t.options.brand_organic = false; t.options.brand_content = false; }
     renderTargets(); renderFootNote(); validate();
   });
+
+  root.addEventListener('click', async (e) => {
+    const el = e.target.closest('[data-acc]');
+    if (!el || !root.querySelector('.cmp-targets').contains(el)) return;
+    const id = Number(el.dataset.acc);
+    const t = st.targets.get(id);
+    if (!t) return;
+    if (el.matches('.cmp-cust-btn')) { t.open = !t.open; renderTargets(); return; }
+    if (el.matches('[data-own]')) { t.own = el.dataset.own === '1'; if (!t.own) t.ownMedia = []; fixFormat(id, t); targetChanged(); return; }
+    if (el.matches('[data-rm-own]')) { t.ownMedia.splice(Number(el.dataset.rmOwn), 1); fixFormat(id, t); targetChanged(); return; }
+    if (el.matches('[data-rm-cover]')) { t.coverObj = null; targetChanged(); return; }
+    if (el.matches('[data-cv]')) { t.coverMode = el.dataset.cv; if (t.coverMode === 'frame' && (t.options.cover_ms == null || t.options.cover_ms === '')) t.options.cover_ms = 0; targetChanged(); return; }
+    if (el.matches('.cmp-own-up, .cmp-cv-up')) {
+      const cov = el.matches('.cmp-cv-up');
+      const files = await chooseFiles(cov ? 'image/*' : 'image/*,video/*', !cov);
+      for (const f of files) {
+        try {
+          const mm = await uploadFile(f, () => {});
+          if (cov) t.coverObj = mm; else (t.ownMedia ||= []).push(mm);
+        } catch (err) { toastError(err); }
+      }
+      if (!cov) fixFormat(id, t);
+      targetChanged();
+      return;
+    }
+    if (el.matches('.cmp-own-lib, .cmp-cv-lib')) {
+      const cov = el.matches('.cmp-cv-lib');
+      const sel = await libraryPicker({ selected: cov ? (t.coverObj ? [t.coverObj] : []) : (t.ownMedia || []), type: cov ? 'image' : '', single: cov });
+      if (!sel) return;
+      if (cov) t.coverObj = sel[0] || null; else { t.ownMedia = sel; fixFormat(id, t); }
+      targetChanged();
+    }
+  });
+  root.addEventListener('input', (e) => {
+    const r = e.target.closest('.cmp-cv-range');
+    if (r) {
+      const t = st.targets.get(Number(r.dataset.acc));
+      if (!t) return;
+      t.options.cover_ms = Number(r.value);
+      const wrap = r.closest('.cmp-cv-frame');
+      const v = wrap.querySelector('video'); v.dataset.ms = r.value; v.currentTime = Number(r.value) / 1000;
+      wrap.querySelector('.cmp-cv-t').textContent = `${(Number(r.value) / 1000).toFixed(1).replace('.', ',')} s`;
+      validate();
+      return;
+    }
+    const x = e.target.closest('.cmp-c-txt');
+    if (x) { const t = st.targets.get(Number(x.dataset.acc)); if (t) { t.options[x.dataset.opt] = x.value; renderCounters(); renderPreview(); validate(); } }
+  });
+  root.addEventListener('focusout', (e) => { if (e.target.closest?.('.cmp-c-txt')) setTimeout(() => { if (!document.activeElement?.closest?.('.cmp-c-txt')) renderTargets(); }, 0); });
+  root.addEventListener('change', (e) => {
+    const c = e.target.closest('.cmp-c-opt');
+    if (!c) return;
+    const t = st.targets.get(Number(c.dataset.acc));
+    if (t) { t.options[c.dataset.opt] = c.checked; renderTargets(); renderCounters(); renderPreview(); validate(); }
+  });
+
+  // Datei-Auswahl vom PC
+  function chooseFiles(accept, multiple) {
+    return new Promise((resolve) => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = accept; inp.multiple = !!multiple; inp.hidden = true;
+      inp.addEventListener('change', () => { resolve([...inp.files]); inp.remove(); });
+      document.body.append(inp);
+      inp.click();
+    });
+  }
 
   // ------------------------------------------------------------ Medien
   function renderMedia() {
@@ -347,61 +521,69 @@ export async function openComposer(opts = {}) {
 
   function mediaChanged() {
     // Formate an die Medien anpassen, wenn das bisherige nicht mehr passt
-    for (const [id, t] of st.targets) {
-      const a = accounts.find((x) => x.id === id);
-      const p = platform(a.platform);
-      const hasVideo = st.media.some((x) => x.type === 'video');
-      if ((VIDEO_FORMATS.includes(t.format) && !hasVideo) || (t.format === 'text' && st.media.length) || (!VIDEO_FORMATS.includes(t.format) && hasVideo && t.format !== 'story' && t.format !== 'pin') || (t.format === 'carousel' && st.media.length < 2)) {
-        t.format = defaultFormat(p, st.media);
-      }
-    }
+    for (const [id, t] of st.targets) fixFormat(id, t);
     renderMedia(); renderTargets(); renderFootNote(); renderPreview(); validate();
   }
 
-  async function pickFromLibrary() {
+  // Auswahl aus der Mediathek. Liefert die gewählten Medien oder null (abgebrochen).
+  async function libraryPicker({ selected = [], type: fixedType = '', single = false } = {}) {
     let all = [];
-    try { all = await api('/api/media'); } catch (e) { return toastError(e); }
-    const sel = new Set(st.media.map((x) => x.id));
-    const pm = modal({
-      title: 'Aus der Mediathek wählen', size: 'wide',
-      body: `<div class="row mb"><div class="input-icon grow">${icon('search')}<input class="input pk-q" placeholder="Suchen …"></div>
-        <div class="seg pk-type"><button class="on" data-t="">Alle</button><button data-t="image">Bilder</button><button data-t="video">Videos</button></div></div>
-        <div class="media-grid pk-grid" style="max-height:52vh;overflow:auto;padding:4px"></div>`,
-      foot: `<span class="left muted small-t pk-n"></span><button class="btn" data-close>Abbrechen</button><button class="btn primary pk-ok">Übernehmen</button>`,
+    try { all = await api('/api/media'); } catch (e) { toastError(e); return null; }
+    const sel = new Set(selected.map((x) => x.id));
+    return new Promise((resolve) => {
+      let done = false;
+      const pm = modal({
+        title: 'Aus der Mediathek wählen', size: 'wide',
+        body: `<div class="row mb"><div class="input-icon grow">${icon('search')}<input class="input pk-q" placeholder="Suchen …"></div>
+          ${fixedType ? '' : '<div class="seg pk-type"><button class="on" data-t="">Alle</button><button data-t="image">Bilder</button><button data-t="video">Videos</button></div>'}</div>
+          <div class="media-grid pk-grid" style="max-height:52vh;overflow:auto;padding:4px"></div>`,
+        foot: `<span class="left muted small-t pk-n"></span><button class="btn" data-close>Abbrechen</button><button class="btn primary pk-ok">Übernehmen</button>`,
+        onClose: () => { if (!done) resolve(null); },
+      });
+      let q = '', type = fixedType;
+      const draw = () => {
+        const list = all.filter((x) => (!type || x.type === type) && (!q || `${x.title} ${x.caption} ${x.tags.join(' ')}`.toLowerCase().includes(q)));
+        pm.body.querySelector('.pk-grid').innerHTML = list.length ? list.map((x, i) => `<div class="media-tile reveal ${sel.has(x.id) ? 'sel' : ''}" style="--i:${Math.min(i, 20)}" data-id="${x.id}">
+          ${x.thumbUrl ? `<img src="${esc(x.thumbUrl)}" loading="lazy" alt="">` : ''}
+          <span class="mt-type">${icon(x.type === 'video' ? 'video' : 'image')}${x.type === 'video' ? duration(x.duration) : ''}</span>
+          <span class="mt-check">${icon('check')}</span><div class="mt-info ellipsis">${esc(x.title)}</div></div>`).join('')
+          : `<div class="empty" style="grid-column:1/-1">Keine Medien gefunden. Lade Dateien hoch oder importiere sie in der Mediathek.</div>`;
+        pm.el.querySelector('.pk-n').textContent = `${sel.size} ausgewählt`;
+      };
+      draw();
+      pm.body.querySelector('.pk-q').addEventListener('input', debounce((e) => { q = e.target.value.toLowerCase(); draw(); }, 150));
+      pm.body.querySelector('.pk-type')?.addEventListener('click', (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        pm.body.querySelectorAll('.pk-type button').forEach((x) => x.classList.toggle('on', x === b));
+        type = b.dataset.t; draw();
+      });
+      pm.body.querySelector('.pk-grid').addEventListener('click', (e) => {
+        const t = e.target.closest('.media-tile'); if (!t) return;
+        const id = Number(t.dataset.id);
+        if (single) { const had = sel.has(id); sel.clear(); if (!had) sel.add(id); draw(); return; }
+        sel.has(id) ? sel.delete(id) : sel.add(id);
+        t.classList.toggle('sel');
+        pm.el.querySelector('.pk-n').textContent = `${sel.size} ausgewählt`;
+      });
+      pm.el.querySelector('.pk-ok').addEventListener('click', () => {
+        const keep = selected.filter((x) => sel.has(x.id));
+        const added = all.filter((x) => sel.has(x.id) && !keep.some((k) => k.id === x.id));
+        done = true;
+        pm.close();
+        resolve([...keep, ...added]);
+      });
     });
-    let q = '', type = '';
-    const draw = () => {
-      const list = all.filter((x) => (!type || x.type === type) && (!q || `${x.title} ${x.caption} ${x.tags.join(' ')}`.toLowerCase().includes(q)));
-      pm.body.querySelector('.pk-grid').innerHTML = list.length ? list.map((x, i) => `<div class="media-tile reveal ${sel.has(x.id) ? 'sel' : ''}" style="--i:${Math.min(i, 20)}" data-id="${x.id}">
-        ${x.thumbUrl ? `<img src="${esc(x.thumbUrl)}" loading="lazy" alt="">` : ''}
-        <span class="mt-type">${icon(x.type === 'video' ? 'video' : 'image')}${x.type === 'video' ? duration(x.duration) : ''}</span>
-        <span class="mt-check">${icon('check')}</span><div class="mt-info ellipsis">${esc(x.title)}</div></div>`).join('')
-        : `<div class="empty" style="grid-column:1/-1">Keine Medien gefunden. Lade Dateien hoch oder importiere sie in der Mediathek.</div>`;
-      pm.el.querySelector('.pk-n').textContent = `${sel.size} ausgewählt`;
-    };
-    draw();
-    pm.body.querySelector('.pk-q').addEventListener('input', debounce((e) => { q = e.target.value.toLowerCase(); draw(); }, 150));
-    pm.body.querySelector('.pk-type').addEventListener('click', (e) => {
-      const b = e.target.closest('button'); if (!b) return;
-      pm.body.querySelectorAll('.pk-type button').forEach((x) => x.classList.toggle('on', x === b));
-      type = b.dataset.t; draw();
-    });
-    pm.body.querySelector('.pk-grid').addEventListener('click', (e) => {
-      const t = e.target.closest('.media-tile'); if (!t) return;
-      const id = Number(t.dataset.id);
-      sel.has(id) ? sel.delete(id) : sel.add(id);
-      t.classList.toggle('sel');
-      pm.el.querySelector('.pk-n').textContent = `${sel.size} ausgewählt`;
-    });
-    pm.el.querySelector('.pk-ok').addEventListener('click', () => {
-      const keep = st.media.filter((x) => sel.has(x.id));
-      const added = all.filter((x) => sel.has(x.id) && !keep.some((k) => k.id === x.id));
-      st.media = [...keep, ...added];
-      if (!st.caption && added[0]?.caption) { st.caption = added[0].caption; root.querySelector('[data-f="caption"]').value = st.caption; }
-      if (!st.title && added[0]?.title) { st.title = added[0].title; root.querySelector('[data-f="title"]').value = st.title; }
-      pm.close();
-      mediaChanged();
-    });
+  }
+
+  async function pickFromLibrary() {
+    const before = new Set(st.media.map((x) => x.id));
+    const res = await libraryPicker({ selected: st.media });
+    if (!res) return;
+    st.media = res;
+    const added = res.filter((x) => !before.has(x.id));
+    if (!st.caption && added[0]?.caption) { st.caption = added[0].caption; root.querySelector('[data-f="caption"]').value = st.caption; }
+    if (!st.title && added[0]?.title) { st.title = added[0].title; root.querySelector('[data-f="title"]').value = st.title; }
+    mediaChanged();
   }
 
   // ------------------------------------------------------------ Text je Plattform
@@ -410,7 +592,9 @@ export async function openComposer(opts = {}) {
     const ov = st.overrides[plat];
     if (ov) return ov;
     let t = (st.caption || '').trim();
-    if (st.hashtags.trim()) t = t ? `${t}\n\n${st.hashtags.trim()}` : st.hashtags.trim();
+    const tg = [...st.targets.entries()].find(([id]) => accounts.find((a) => a.id === id)?.platform === plat)?.[1];
+    const tags = (tg?.options.own_hashtags ? String(tg.options.hashtags || '') : st.hashtags).trim();
+    if (tags) t = t ? `${t}\n\n${tags}` : tags;
     const sig = (store.state?.settings?.signature || '').trim();
     if (sig && plat !== 'x' && plat !== 'bluesky') t = t ? `${t}\n\n${sig}` : sig;
     return t;
@@ -521,28 +705,30 @@ export async function openComposer(opts = {}) {
     const accId = [...st.targets.keys()].find((id) => accounts.find((a) => a.id === id)?.platform === st.preview);
     const acc = accounts.find((a) => a.id === accId) || {};
     const fmt = st.targets.get(accId)?.format || 'post';
-    wrap.innerHTML = `<div class="phone cmp-phone"><div class="phone-screen">${previewHtml(st.preview, fmt, acc)}</div></div>
+    const tg = st.targets.get(accId);
+    const cov = tg && coverMode(tg) === 'image' ? tg.coverObj : null;
+    wrap.innerHTML = `<div class="phone cmp-phone"><div class="phone-screen">${previewHtml(st.preview, fmt, acc, accId ? effMedia(accId) : st.media, cov)}</div></div>
       <div class="muted small-t" style="text-align:center;margin-top:8px">${esc(PF_NAMES[st.preview])} · ${esc(formats[fmt]?.label || fmt)} · ungefähre Darstellung</div>`;
     wrap.querySelectorAll('video').forEach((v) => { v.muted = true; v.loop = true; v.play().catch(() => {}); });
   }
 
-  function mediaEl(mm, cls = '') {
+  function mediaEl(mm, cls = '', poster = null) {
     if (!mm) return `<div class="pv-noimg ${cls}">${icon('image')}<span>Kein Bild</span></div>`;
-    if (mm.type === 'video') return `<video class="${cls}" src="${esc(mm.url)}" poster="${esc(mm.thumbUrl || '')}" playsinline muted></video>`;
+    if (mm.type === 'video') return `<video class="${cls}" src="${esc(mm.url)}" poster="${esc(poster?.url || mm.thumbUrl || '')}" playsinline muted></video>`;
     return `<img class="${cls}" src="${esc(mm.url)}" alt="">`;
   }
 
-  function previewHtml(pl, fmt, acc) {
+  function previewHtml(pl, fmt, acc, list = list, cov = null) {
     const name = esc(acc.name || 'Dein Kanal');
     const handle = esc((acc.handle || 'deinkanal').replace(/^@/, ''));
     const text = fullText(pl);
     const rt = richText(text);
-    const first = st.media[0];
+    const first = list[0];
     const title = esc(st.title || '');
     const av = `<span class="pv-av">${acc.avatar ? `<img src="${esc(acc.avatar)}" alt="">` : name[0] || 'D'}</span>`;
     const vertical = ['reel', 'story', 'short'].includes(fmt) || (pl === 'tiktok' && fmt === 'video');
     if (vertical) {
-      return `<div class="pv-vert pv-${pl}">${mediaEl(first, 'pv-bgm')}
+      return `<div class="pv-vert pv-${pl}">${mediaEl(first, 'pv-bgm', cov)}
         <div class="pv-vert-shade"></div>
         ${fmt === 'story' ? `<div class="pv-story-top"><i class="pv-story-bar"><b></b></i><div class="row">${av}<b>${handle}</b><span class="muted">jetzt</span></div></div>` : ''}
         ${fmt !== 'story' ? `<div class="pv-side">
@@ -554,37 +740,49 @@ export async function openComposer(opts = {}) {
     switch (pl) {
       case 'instagram':
         return `<div class="pv-light pv-ig"><div class="pv-top">${av}<b>${handle}</b><span style="margin-left:auto">${icon('more-h')}</span></div>
-          <div class="pv-square">${mediaEl(first)}${st.media.length > 1 ? `<span class="pv-multi">1/${st.media.length}</span>` : ''}</div>
+          <div class="pv-square">${mediaEl(first, '', cov)}${list.length > 1 ? `<span class="pv-multi">1/${list.length}</span>` : ''}</div>
           <div class="pv-actions">${icon('heart')}${icon('message')}${icon('send')}<span style="margin-left:auto">${icon('bookmark')}</span></div>
-          ${st.media.length > 1 ? `<div class="pv-dots">${st.media.slice(0, 10).map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
+          ${list.length > 1 ? `<div class="pv-dots">${list.slice(0, 10).map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
           <div class="pv-body"><b>1.234 „Gefällt mir“-Angaben</b><div><b>${handle}</b> ${rt}</div></div></div>`;
       case 'youtube':
-        return `<div class="pv-dark pv-yt"><div class="pv-wide">${mediaEl(first)}<span class="pv-dur">${duration(first?.duration) || '0:00'}</span></div>
+        return `<div class="pv-dark pv-yt"><div class="pv-wide">${mediaEl(first, '', cov)}<span class="pv-dur">${duration(first?.duration) || '0:00'}</span></div>
           <div class="pv-body row" style="align-items:flex-start">${av}<div><div class="pv-yt-title">${title || '<span class="muted">Titel fehlt</span>'}</div><div class="muted small-t">${name} · 0 Aufrufe · gerade eben</div></div></div>
           <div class="pv-body pv-yt-desc clamp3 muted">${rt}</div></div>`;
       case 'pinterest':
-        return `<div class="pv-light pv-pin"><div class="pv-pinimg">${mediaEl(first)}<span class="pv-pinsave">Merken</span></div>
+        return `<div class="pv-light pv-pin"><div class="pv-pinimg">${mediaEl(first, '', cov)}<span class="pv-pinsave">Merken</span></div>
           <div class="pv-body"><b class="pv-pintitle">${title || 'Titel'}</b><div class="clamp3 muted">${rt}</div><div class="row mt">${av}<span>${name}</span></div></div></div>`;
       case 'x': case 'threads': case 'bluesky': case 'mastodon':
         return `<div class="pv-dark pv-tw"><div class="row" style="align-items:flex-start">${av}<div class="grow"><div><b>${name}</b> <span class="muted">@${handle} · jetzt</span></div>
-          <div class="pv-cap">${rt}</div>${first ? `<div class="pv-tw-media ${st.media.length > 1 ? 'grid2' : ''}">${st.media.slice(0, 4).map((x) => mediaEl(x)).join('')}</div>` : ''}
+          <div class="pv-cap">${rt}</div>${first ? `<div class="pv-tw-media ${list.length > 1 ? 'grid2' : ''}">${list.slice(0, 4).map((x) => mediaEl(x)).join('')}</div>` : ''}
           <div class="pv-actions muted">${icon('message')}${icon('recycle')}${icon('heart')}${icon('share')}</div></div></div></div>`;
       case 'telegram':
         return `<div class="pv-tg"><div class="pv-tg-bubble">${first ? mediaEl(first) : ''}<div class="pv-cap">${rt}</div><div class="pv-tg-meta">${icon('eye')} 1 · jetzt</div></div></div>`;
       default: // facebook, linkedin
         return `<div class="pv-light pv-fb"><div class="pv-top">${av}<div><b>${name}</b><div class="muted small-t">Gerade eben · ${icon('globe')}</div></div><span style="margin-left:auto">${icon('more-h')}</span></div>
           <div class="pv-body pv-cap ${first ? 'clamp3' : ''}">${rt}</div>
-          ${first ? `<div class="pv-wide">${mediaEl(first)}</div>` : ''}
+          ${first ? `<div class="pv-wide">${mediaEl(first, '', cov)}</div>` : ''}
           ${st.link ? `<div class="pv-link"><span class="muted small-t">${esc(st.link.replace(/^https?:\/\//, '').split('/')[0])}</span></div>` : ''}
           <div class="pv-fb-bar">${icon(pl === 'linkedin' ? 'heart' : 'heart')}<span>Gefällt mir</span>${icon('message')}<span>Kommentieren</span>${icon('share')}<span>Teilen</span></div></div>`;
     }
   }
 
   // ------------------------------------------------------------ Prüfung
+  // Einstellungen eines Kanals zum Speichern: eigene Medien und Cover als IDs
+  function targetOptions(id, t) {
+    const o = { ...t.options };
+    delete o.media; delete o.cover_media; delete o.cover_ms;
+    if (t.own && t.ownMedia?.length) o.media = t.ownMedia.map((x) => x.id);
+    const mode = coverMode(t);
+    if (mode === 'image' && t.coverObj) o.cover_media = t.coverObj.id;
+    if (mode === 'frame') o.cover_ms = Number(t.options.cover_ms) || 0;
+    if (!o.own_hashtags) delete o.hashtags;
+    if (!(o.tags || '').trim()) delete o.tags;
+    return o;
+  }
   const payload = () => ({
     title: st.title, caption: st.caption, hashtags: st.hashtags, first_comment: st.first_comment, link: st.link,
     media: st.media.map((x) => x.id), overrides: Object.fromEntries(Object.entries(st.overrides).filter(([, v]) => v && v.trim())),
-    targets: [...st.targets.entries()].map(([account_id, t]) => ({ account_id, format: t.format, options: t.options })),
+    targets: [...st.targets.entries()].map(([account_id, t]) => ({ account_id, format: t.format, options: targetOptions(account_id, t) })),
   });
   const validate = debounce(async () => {
     if (!st.targets.size) { st.problems = {}; renderWarnings(); renderTargets(); return; }

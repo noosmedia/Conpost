@@ -55,7 +55,7 @@ export const PLATFORMS = {
     color: '#1877F2',
     gradient: ['#1877F2', '#42a5ff'],
     auth: 'oauth2',
-    formats: ['post', 'video', 'reel', 'text'],
+    formats: ['post', 'video', 'reel', 'story', 'text'],
     captionMax: 63206,
     needsMedia: false,
     media: { image: true, video: true, maxImages: 10, aspect: { reel: '9:16' } },
@@ -311,3 +311,75 @@ export const PLATFORMS = {
 };
 
 export const PLATFORM_ORDER = ['instagram', 'tiktok', 'youtube', 'facebook', 'pinterest', 'linkedin', 'x', 'threads', 'bluesky', 'mastodon', 'telegram'];
+
+// ------------------------------------------------------------------ Medienvorgaben je Beitragsart
+// Aus den offiziellen Unterlagen der Plattformen, geprüft am 2026-12-08
+// (Übersicht: Obsidian Projekt-Gehirn 10-Projekte/Conpost/Plattform-Formate.md).
+// ratio  = empfohlenes Seitenverhältnis (Anzeige)
+// min/max = erlaubtes Seitenverhältnis Breite/Höhe
+// minSec/maxSec = Videolänge, maxMB = Dateigröße, src = woher die Angabe stammt
+const R = (w, h) => w / h;
+export const SPECS = {
+  instagram: {
+    post: { image: { ratio: '4:5 bis 1,91:1', min: R(4, 5), max: 1.91, maxMB: 8 }, video: { ratio: '9:16', min: 0.01, max: 10, minSec: 3, maxSec: 900, maxMB: 300 } },
+    carousel: { image: { ratio: '4:5 bis 1,91:1', min: R(4, 5), max: 1.91, maxMB: 8 }, video: { min: 0.01, max: 10, minSec: 3, maxSec: 900, maxMB: 300 } },
+    reel: { video: { ratio: '9:16', min: 0.01, max: 10, minSec: 3, maxSec: 900, maxMB: 300 } },
+    story: { image: { ratio: '9:16', maxMB: 8 }, video: { ratio: '9:16', min: 0.1, max: 10, minSec: 3, maxSec: 60 } },
+  },
+  facebook: {
+    post: { image: { maxMB: 4 } },
+    video: { video: {} },
+    reel: { video: { ratio: '9:16', min: R(9, 16), max: R(16, 9), minSec: 3, maxSec: 90, minPx: [540, 960] } },
+    story: { image: { ratio: '9:16', maxMB: 10 }, video: { ratio: '9:16', minSec: 3, maxSec: 60 } },
+  },
+  tiktok: {
+    video: { video: { maxSec: 600, maxMB: 4096, minPx: [360, 360], maxPx: 4096 } },
+    post: { image: { maxMB: 20, maxCount: 35 } },
+  },
+  youtube: {
+    video: { video: { ratio: '16:9' } },
+    short: { video: { ratio: '9:16 oder 1:1', min: 0, max: 1, maxSec: 180 } },
+  },
+  pinterest: {
+    pin: { image: { ratio: '2:3', maxMB: 20 }, video: { ratio: '1:1, 2:3, 4:5 oder 9:16', min: R(1, 2), max: 1.91, minSec: 4, maxSec: 900, maxMB: 2048 }, src: 'Pinterest-Vorgaben für Anzeigen' },
+  },
+  linkedin: {
+    post: { video: { ratio: '16:9, 1:1, 4:5 oder 9:16', minSec: 3, maxSec: 1800, maxMB: 500 } },
+    video: { video: { ratio: '16:9, 1:1, 4:5 oder 9:16', minSec: 3, maxSec: 1800, maxMB: 500 }, src: 'Seitenverhältnisse aus der LinkedIn-Hilfe für Videoanzeigen' },
+  },
+  x: {
+    post: { image: { maxMB: 5, maxCount: 20 } },
+    video: { video: { ratio: '16:9 oder 1:1', min: R(1, 3), max: 3, minSec: 0.5, maxSec: 1200, maxMB: 512 } },
+  },
+  threads: {
+    post: { image: { max: 10, maxMB: 8 } },
+    carousel: { image: { max: 10, maxMB: 8 }, video: { min: 0.01, max: 10, maxSec: 300, maxMB: 1024 } },
+    video: { video: { ratio: '9:16', min: 0.01, max: 10, maxSec: 300, maxMB: 1024 } },
+  },
+  bluesky: {},
+  mastodon: {
+    post: { image: { maxMB: 16, maxCount: 4 } },
+    video: { video: { maxMB: 99 } },
+  },
+  telegram: {
+    post: { image: { maxMB: 10 } },
+    video: { video: { maxMB: 50 } },
+  },
+};
+
+// Cover (Titelbild) für Videos: image = eigenes Bild möglich, frame = Bild aus dem Video wählbar
+export const COVERS = {
+  instagram: { image: ['reel'], frame: ['reel'] },
+  facebook: { image: ['video'] },
+  youtube: { image: ['video', 'short'] },
+  tiktok: { frame: ['video'] },
+  pinterest: { image: ['pin'], frame: ['pin'] },
+  linkedin: { image: ['post', 'video'] },
+  mastodon: { image: ['post', 'video'] },
+  telegram: { image: ['post', 'video'] },
+};
+
+for (const [k, p] of Object.entries(PLATFORMS)) {
+  p.specs = SPECS[k] || {};
+  p.cover = COVERS[k] || {};
+}

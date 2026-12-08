@@ -1,6 +1,6 @@
 // YouTube – Google OAuth (mit PKCE, Offline-Zugang) + YouTube Data API v3 + YouTube Analytics
 import fs from 'node:fs';
-import { request, get, post, form, PlatformError } from './http.js';
+import { request, get, post, form, poll, PlatformError } from './http.js';
 
 const YT = 'https://www.googleapis.com/youtube/v3';
 const SCOPES = [
@@ -13,6 +13,33 @@ const auth = (ctx) => ({ Authorization: `Bearer ${ctx.credentials.access_token}`
 
 function extractTags(text) {
   return [...new Set((text.match(/#[\p{L}\p{N}_]+/gu) || []).map((t) => t.slice(1)))].slice(0, 30);
+}
+
+// Eigene Tags (Feld „YouTube-Tags“, durch Komma getrennt). Google: höchstens 500 Zeichen insgesamt,
+// Tags mit Leerzeichen zählen mit Anführungszeichen.
+function ownTags(str) {
+  const out = []; let len = 0;
+  for (const t of [...new Set(String(str || '').split(',').map((x) => x.replace(/^#/, '').trim()).filter(Boolean))]) {
+    const add = t.length + (/\s/.test(t) ? 2 : 0) + (out.length ? 1 : 0);
+    if (len + add > 500) break;
+    out.push(t); len += add;
+  }
+  return out;
+}
+
+// Cover hochladen: erst wenn YouTube das Video verarbeitet hat (so verlangt es Google für Shorts)
+async function setThumbnail(ctx, videoId, img) {
+  await poll(async () => {
+    const r = await get(`${YT}/videos`, { query: { part: 'processingDetails', id: videoId }, headers: auth(ctx) });
+    const st = r.items?.[0]?.processingDetails?.processingStatus;
+    if (st === 'succeeded') return true;
+    if (st === 'failed' || st === 'terminated') throw new PlatformError('YouTube konnte das Video nicht verarbeiten.');
+    return undefined;
+  }, { every: 10000, max: 60 });
+  await request('https://www.googleapis.com/upload/youtube/v3/thumbnails/set', {
+    method: 'POST', query: { videoId }, body: fs.readFileSync(img.path), json: false, timeout: 5 * 60000,
+    headers: { ...auth(ctx), 'Content-Type': img.mime === 'image/png' ? 'image/png' : 'image/jpeg' },
+  });
 }
 
 export default {
@@ -43,7 +70,7 @@ export default {
     }));
   },
 
-  async publish(ctx, { target, media, caption, title }) {
+  async publish(ctx, { target, media, cover, caption, title }) {
     const v = media.find((m) => m.type === 'video');
     if (!v) throw new PlatformError('YouTube braucht ein Video.');
     let t = (title || caption.split('\n')[0] || 'Video').trim();
@@ -55,7 +82,7 @@ export default {
     desc = desc.replace(/[<>]/g, '').slice(0, 5000);
     const size = fs.statSync(v.path).size;
     const meta = {
-      snippet: { title: t, description: desc, tags: extractTags(caption), categoryId: String(target.options?.category || '22') },
+      snippet: { title: t, description: desc, tags: target.options?.tags ? ownTags(target.options.tags) : extractTags(caption), categoryId: String(target.options?.category || '22') },
       status: { privacyStatus: target.options?.privacy || 'public', selfDeclaredMadeForKids: !!target.options?.made_for_kids, embeddable: true },
     };
     const init = await request('https://www.googleapis.com/upload/youtube/v3/videos', {
@@ -73,7 +100,12 @@ export default {
     let data = {};
     try { data = JSON.parse(text); } catch {}
     if (!res.ok) throw new PlatformError(data.error?.message || `YouTube-Upload fehlgeschlagen (${res.status})`, { status: res.status, authExpired: res.status === 401 });
-    return { remote_id: data.id, remote_url: target.format === 'short' ? `https://www.youtube.com/shorts/${data.id}` : `https://www.youtube.com/watch?v=${data.id}` };
+    const warnings = [];
+    if (cover?.media) {
+      // Das Video ist schon veröffentlicht – ein Fehler beim Cover wird nur gemeldet
+      try { await setThumbnail(ctx, data.id, cover.media); } catch (e) { warnings.push(`Cover konnte nicht gesetzt werden: ${e.message}`); }
+    }
+    return { remote_id: data.id, remote_url: target.format === 'short' ? `https://www.youtube.com/shorts/${data.id}` : `https://www.youtube.com/watch?v=${data.id}`, warnings };
   },
 
   async accountStats(ctx) {

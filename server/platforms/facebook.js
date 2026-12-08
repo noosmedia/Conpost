@@ -10,11 +10,23 @@ const SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'
 const pageToken = (ctx) => ctx.credentials.page_token || ctx.credentials.access_token;
 const pageId = (ctx) => ctx.account.remote_id;
 
-function multipart(fields, file) {
+function multipart(fields, file, thumb) {
   const fd = new FormData();
   for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== null && v !== '') fd.set(k, String(v));
   if (file) fd.set('source', fileBlob(file.path, file.mime), file.original_name || 'datei');
+  if (thumb) fd.set('thumb', fileBlob(thumb.path, thumb.mime), thumb.original_name || 'cover.jpg'); // Cover für Videos
   return fd;
+}
+
+// Video zu Meta hochladen (Reels und Stories): Sitzung starten, Datei an rupload senden
+async function ruploadVideo(endpoint, token, v) {
+  const start = await post(endpoint, form({ upload_phase: 'start', access_token: token }));
+  const size = fs.statSync(v.path).size;
+  await request(start.upload_url || `https://rupload.facebook.com/video-upload/${V}/${start.video_id}`, {
+    method: 'POST', body: fs.readFileSync(v.path), timeout: 30 * 60000,
+    headers: { Authorization: `OAuth ${token}`, offset: '0', file_size: String(size), 'Content-Type': 'application/octet-stream' },
+  });
+  return start.video_id;
 }
 
 export default {
@@ -41,7 +53,7 @@ export default {
     }));
   },
 
-  async publish(ctx, { post: p, target, media, caption, title }) {
+  async publish(ctx, { post: p, target, media, cover, caption, title }) {
     const token = pageToken(ctx);
     const id = pageId(ctx);
     const vids = media.filter((m) => m.type === 'video');
@@ -49,19 +61,25 @@ export default {
     const link = (p.link || '').trim() || undefined;
     let remote;
 
-    if (target.format === 'reel') {
+    if (target.format === 'story') {
+      // Seiten-Story (Page Stories API): Video über video_stories, Foto erst unveröffentlicht hochladen, dann photo_stories
+      if (vids.length) {
+        const videoId = await ruploadVideo(`${G}/${id}/video_stories`, token, vids[0]);
+        const r = await post(`${G}/${id}/video_stories`, form({ upload_phase: 'finish', video_id: videoId, access_token: token }));
+        remote = { remote_id: String(r.post_id || videoId), remote_url: null };
+      } else if (imgs.length) {
+        const ph = await post(`${G}/${id}/photos`, multipart({ published: 'false', access_token: token }, imgs[0]));
+        const r = await post(`${G}/${id}/photo_stories`, form({ photo_id: ph.id, access_token: token }));
+        remote = { remote_id: String(r.post_id || ph.id), remote_url: null };
+      } else throw new PlatformError('Eine Facebook-Story braucht ein Bild oder Video.');
+    } else if (target.format === 'reel') {
       const v = vids[0];
       if (!v) throw new PlatformError('Für ein Facebook-Reel wird ein Video gebraucht.');
-      const start = await post(`${G}/${id}/video_reels`, form({ upload_phase: 'start', access_token: token }));
-      const size = fs.statSync(v.path).size;
-      await request(`https://rupload.facebook.com/video-upload/${V}/${start.video_id}`, {
-        method: 'POST', body: fs.readFileSync(v.path), timeout: 30 * 60000,
-        headers: { Authorization: `OAuth ${token}`, offset: '0', file_size: String(size), 'Content-Type': 'application/octet-stream' },
-      });
-      await post(`${G}/${id}/video_reels`, form({ upload_phase: 'finish', video_id: start.video_id, video_state: 'PUBLISHED', description: caption, access_token: token }));
-      remote = { remote_id: String(start.video_id), remote_url: `https://www.facebook.com/reel/${start.video_id}` };
+      const videoId = await ruploadVideo(`${G}/${id}/video_reels`, token, v);
+      await post(`${G}/${id}/video_reels`, form({ upload_phase: 'finish', video_id: videoId, video_state: 'PUBLISHED', description: caption, access_token: token }));
+      remote = { remote_id: String(videoId), remote_url: `https://www.facebook.com/reel/${videoId}` };
     } else if (vids.length) {
-      const r = await post(`${GV}/${id}/videos`, multipart({ description: caption, title: title || undefined, access_token: token }, vids[0]), { timeout: 30 * 60000 });
+      const r = await post(`${GV}/${id}/videos`, multipart({ description: caption, title: title || undefined, access_token: token }, vids[0], cover?.media), { timeout: 30 * 60000 });
       remote = { remote_id: String(r.id), remote_url: `https://www.facebook.com/${id}/videos/${r.id}` };
     } else if (imgs.length === 1) {
       const r = await post(`${G}/${id}/photos`, multipart({ message: caption, published: 'true', access_token: token }, imgs[0]));
