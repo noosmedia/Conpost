@@ -145,6 +145,7 @@ export const PLATFORMS = {
     features: { publish: true, stats: true, postStats: true, comments: false, reply: false },
     options: [{ key: 'board_id', label: 'Pinnwand', type: 'board', required: true }],
     redirectPath: '/oauth/callback/pinterest',
+    redirectHost: 'localhost', // Pinterest erlaubt http nur mit localhost (nicht 127.0.0.1)
     setup: {
       portal: 'https://developers.pinterest.com/apps/',
       steps: [
@@ -224,15 +225,19 @@ export const PLATFORMS = {
     media: { image: true, video: true, maxImages: 20 },
     features: { publish: true, stats: true, postStats: true, comments: true, reply: true },
     redirectPath: '/oauth/callback/threads',
-    redirectHost: 'localhost', // Meta lässt im Entwicklungsmodus nur http://localhost automatisch zu
+    redirectHost: 'localhost',
+    // Threads verlangt für „Callback-URLs umleiten“ zwingend https (keine localhost-Ausnahme).
+    // Conpost legt dafür eine Weiterleitungsseite in der Medienablage ab.
+    httpsBridge: true,
     setup: {
       portal: 'https://developers.facebook.com/apps',
       steps: [
-        'Auf developers.facebook.com eine App mit dem Anwendungsfall „Threads-API“ anlegen.',
-        'Die unten stehende Weiterleitungsadresse bei „Weiterleitungs-Callback-URLs“ eintragen.',
-        'Threads-App-ID und Threads-App-Geheimschlüssel hier eintragen.',
+        'Medienablage einrichten (Einstellungen → „Medienablage“) – Threads erlaubt nur https-Rückkehradressen.',
+        'Auf developers.facebook.com eine App mit dem Anwendungsfall „Auf Threads API zugreifen“ anlegen.',
+        'Die unten stehende Weiterleitungsadresse bei „Callback-URLs umleiten“ eintragen.',
+        'Threads-App-ID und Threads-App-Geheimcode hier eintragen.',
       ],
-      note: 'Für Bilder und Videos braucht Conpost eine öffentlich erreichbare Adresse (Einstellungen → „Medienablage“). Reine Textbeiträge gehen immer.',
+      note: 'Die Rückkehr nach der Anmeldung läuft über eine kleine Seite in der Medienablage, die sofort an Conpost weiterleitet. Für Bilder und Videos wird die Medienablage ebenfalls gebraucht.',
     },
     appFields: [
       { key: 'client_id', label: 'Threads-App-ID' },

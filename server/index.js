@@ -13,7 +13,7 @@ import { importStream, importFolder, getMedia, shapeMedia, deleteMedia, signMedi
 import { events, emit, publishPost, enqueue, reflowQueue, nextSlotTime, validateTarget, syncStats, syncComments, replyToComment, ruleMatches, startEngine, syncNow, captionFor } from './engine.js';
 import { suggestReply, improveCaption, aiAvailable } from './ai.js';
 import { setDemo } from './demo.js';
-import { mediaHostConfigured, mediaHostPatch, testMediaHost } from './mediahost.js';
+import { mediaHostConfigured, mediaHostPatch, testMediaHost, mediaHostBaseUrl, bridgeName, ensureBridge } from './mediahost.js';
 
 const PUBLIC = path.join(APP_DIR, 'public');
 const FONTS = {
@@ -75,11 +75,16 @@ function serveFile(req, res, file, { cache = false, download = false } = {}) {
 }
 
 // ------------------------------------------------------------------ Hilfen
-const redirectUri = (platform) => {
+// Rückkehr-Adresse auf diesem Rechner (bzw. über die eingestellte öffentliche Adresse)
+const localRedirectUri = (platform) => {
   const host = PLATFORMS[platform]?.redirectHost;
   const base = String(getSettings().oauthBaseUrl || '').trim().replace(/\/+$/, '') || (host ? `http://${host}:${PORT}` : BASE_URL);
   return base + (PLATFORMS[platform]?.redirectPath || `/oauth/callback/${platform}`);
 };
+// Plattformen, die nur https erlauben, kehren über eine Seite in der Medienablage zurück,
+// die sofort an die lokale Adresse weiterleitet.
+const usesBridge = (platform) => !!PLATFORMS[platform]?.httpsBridge && !/^https:/.test(localRedirectUri(platform)) && mediaHostConfigured();
+const redirectUri = (platform) => (usesBridge(platform) ? `${mediaHostBaseUrl()}/${bridgeName(platform)}` : localRedirectUri(platform));
 
 function shapeAccount(a) {
   const last = db.prepare('SELECT * FROM account_stats WHERE account_id = ? ORDER BY day DESC LIMIT 1').get(a.id) || {};
@@ -405,6 +410,10 @@ async function startOAuth(platform) {
   const p = PLATFORMS[platform];
   if (!p || p.auth !== 'oauth2') bad('Diese Plattform nutzt keine Anmeldung per Weiterleitung.');
   if (!appConfigured(platform)) bad(`Bitte zuerst die Entwickler-Zugangsdaten für ${p.name} eintragen.`);
+  if (p.httpsBridge && !/^https:/.test(localRedirectUri(platform))) {
+    if (!mediaHostConfigured()) bad(`${p.name} erlaubt nur https-Rückkehradressen. Bitte zuerst die Medienablage einrichten (Einstellungen → Medienablage).`);
+    await ensureBridge(platform, localRedirectUri(platform));
+  }
   const ad = await adapter(platform);
   const state = crypto.randomBytes(16).toString('hex');
   const verifier = crypto.randomBytes(48).toString('base64url');

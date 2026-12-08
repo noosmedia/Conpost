@@ -81,6 +81,35 @@ function runSftp(commands, { timeout = 15 * 60000 } = {}) {
   });
 }
 
+export const mediaHostBaseUrl = () => config().baseUrl;
+
+// ---- Rückkehr-Seite für Anmeldungen, die nur https-Adressen erlauben (z. B. Threads).
+// Die Seite liegt dauerhaft in der Medienablage und leitet den Anmeldecode sofort an Conpost
+// auf diesem Rechner weiter. Hochgeladen wird nur, wenn sich der Inhalt geändert hat.
+export const bridgeName = (platform) => `oauth-${platform}.html`;
+
+export async function ensureBridge(platform, target) {
+  const html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer"><title>Conpost</title></head>
+<body style="background:#07061a;color:#f4f2ff;font-family:system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0">
+<p>Weiter zu Conpost …</p>
+<script>location.replace(${JSON.stringify(target)} + location.search);</script>
+</body></html>
+`;
+  const hash = crypto.createHash('sha256').update(html).digest('hex');
+  const done = getSettings().sftpBridges || {};
+  if (done[platform] === hash) return;
+  fs.mkdirSync(CACHE_DIR, { recursive: true });
+  const local = path.join(CACHE_DIR, bridgeName(platform));
+  fs.writeFileSync(local, html);
+  try {
+    await runSftp([`put ${q(local)} ${q(bridgeName(platform))}`, `chmod 644 ${q(bridgeName(platform))}`], { timeout: 120000 });
+  } finally {
+    fs.rm(local, () => {});
+  }
+  setSettings({ sftpBridges: { ...(getSettings().sftpBridges || {}), [platform]: hash } });
+}
+
 // ---- Liste der hochgeladenen Dateien, die noch gelöscht werden müssen (übersteht Neustarts)
 const pending = () => (Array.isArray(getSettings().sftpPending) ? getSettings().sftpPending : []);
 const setPending = (list) => setSettings({ sftpPending: list });
