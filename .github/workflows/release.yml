@@ -1,0 +1,168 @@
+# Baut die Installationspakete von Conpost und hängt sie an eine GitHub-Veröffentlichung.
+#   Windows: Setup-Datei (.exe, Electron)
+#   Linux:   .deb-Paket (GTK-Fenster) und AppImage (Electron)
+#   macOS:   .dmg für Apple-Chip (arm64) und Intel (x64), Electron
+# Jedes Paket wird nach dem Bau gestartet (Server hochfahren, Startseite laden).
+# Start: neues Versions-Tag (z. B. v1.0.1) hochladen, oder von Hand unter „Actions“.
+name: Installationspakete
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test
+
+  windows:
+    name: Windows-Setup
+    needs: tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Dateien bereitlegen
+        shell: bash
+        run: packaging/electron/stage.sh win
+      - name: Setup bauen
+        shell: bash
+        working-directory: packaging/electron
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm ci --no-audit --no-fund && npm run dist:win
+      - name: Starttest
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $env:CONPOST_PORT = '19810'
+          $env:CONPOST_SMOKE_OUT = Join-Path $env:RUNNER_TEMP 'smoke.json'
+          $p = Start-Process -FilePath 'packaging\electron\dist\win-unpacked\Conpost.exe' -ArgumentList '--smoke' -PassThru -Wait
+          Get-Content $env:CONPOST_SMOKE_OUT
+          Get-Content (Join-Path $HOME '.cache\conpost\server.log') -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "Starttest fehlgeschlagen ($($p.ExitCode))" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: packaging/electron/dist/*.exe
+          if-no-files-found: error
+
+  appimage:
+    name: Linux-AppImage
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Dateien bereitlegen
+        run: packaging/electron/stage.sh linux
+      - name: AppImage bauen
+        working-directory: packaging/electron
+        run: npm ci --no-audit --no-fund && npm run dist:appimage
+      - name: Starttest
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+          CONPOST_PORT=19811 xvfb-run -a packaging/electron/dist/Conpost-*.AppImage --appimage-extract-and-run --smoke --no-sandbox
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: packaging/electron/dist/*.AppImage
+          if-no-files-found: error
+
+  deb:
+    name: Linux-.deb
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Werkzeuge
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fakeroot
+      - name: .deb bauen
+        run: packaging/deb/build-deb.sh
+      - name: Starttest (Paket installieren, Server starten)
+        run: |
+          sudo apt-get install -y -qq ./packaging/deb/dist/conpost_*_amd64.deb
+          CONPOST_PORT=19812 /opt/conpost/node/bin/node --disable-warning=ExperimentalWarning /opt/conpost/server/index.js > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 50); do curl -fs http://127.0.0.1:19812/ >/dev/null && break; sleep 0.2; done
+          curl -fs http://127.0.0.1:19812/ | grep -q '<title>Conpost</title>'
+          python3 -c "import gi; gi.require_version('Gtk','3.0'); gi.require_version('WebKit2','4.1'); from gi.repository import Gtk, WebKit2; print('GTK + WebKit vorhanden')"
+          test -x /usr/bin/conpost && test -f /usr/lib/systemd/user/conpost.service
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: packaging/deb/dist/*.deb
+          if-no-files-found: error
+
+  mac:
+    name: macOS-${{ matrix.arch }}
+    needs: tests
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        arch: [arm64, x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Dateien bereitlegen
+        run: packaging/electron/stage.sh mac-${{ matrix.arch }}
+      - name: .dmg bauen
+        working-directory: packaging/electron
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm ci --no-audit --no-fund && npm run dist:mac-${{ matrix.arch }}
+      # Der Runner hat einen Apple-Chip; die Intel-Fassung läuft dort über Rosetta (falls vorhanden)
+      - name: Starttest
+        if: matrix.arch == 'arm64'
+        run: |
+          APP="$(find packaging/electron/dist -maxdepth 2 -name Conpost.app | head -1)"
+          CONPOST_PORT=19813 "$APP/Contents/MacOS/Conpost" --smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-${{ matrix.arch }}
+          path: packaging/electron/dist/*.dmg
+          if-no-files-found: error
+
+  release:
+    name: Veröffentlichen
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, appimage, deb, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: pakete, merge-multiple: true }
+      - name: Veröffentlichung anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la pakete
+          gh release create "$GITHUB_REF_NAME" pakete/* --repo "$GITHUB_REPOSITORY" --title "Conpost ${GITHUB_REF_NAME#v}" --notes "$(cat <<'EOF'
+          ## Installation
+
+          **Windows:** `Conpost-…-win-x64.exe` herunterladen und doppelklicken. Conpost erscheint danach im Startmenü und auf dem Desktop. Windows warnt beim ersten Start („Der Computer wurde durch Windows geschützt“), weil die Datei nicht signiert ist: „Weitere Informationen“ → „Trotzdem ausführen“.
+
+          **Linux (Ubuntu, Debian, Mint):** `conpost_…_amd64.deb` herunterladen und mit `sudo apt install ./conpost_…_amd64.deb` installieren. Danach Conpost im Startmenü starten.
+
+          **Linux (alle anderen):** `Conpost-…-linux-x86_64.AppImage` herunterladen, ausführbar machen (`chmod +x`) und starten.
+
+          **macOS:** `Conpost-…-mac-arm64.dmg` (Apple-Chip M1 bis M4) oder `Conpost-…-mac-x64.dmg` (Intel) öffnen und Conpost in „Programme“ ziehen. Beim ersten Start: Rechtsklick auf Conpost → „Öffnen“ (die App ist nicht bei Apple signiert). Meldet macOS „beschädigt“, im Terminal einmal `xattr -cr /Applications/Conpost.app` ausführen.
+
+          ## Im Hintergrund
+
+          Damit geplante Beiträge auch bei geschlossenem Fenster gepostet werden, läuft Conpost nach dem Schließen weiter: unter Windows, macOS und mit dem AppImage als Symbol neben der Uhr (dort auch „Beenden“ und „Beim Anmelden starten“), mit dem .deb-Paket als Benutzerdienst `conpost.service`.
+          EOF
+          )"

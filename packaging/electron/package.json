@@ -1,0 +1,89 @@
+{
+  "name": "conpost",
+  "productName": "Conpost",
+  "version": "1.0.0",
+  "description": "Conpost – Social-Media-Zentrale",
+  "author": "noosmedia",
+  "homepage": "https://github.com/noosmedia/conpost",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron . --dev",
+    "dist:win": "electron-builder --win nsis --x64 --publish never",
+    "dist:appimage": "electron-builder --linux AppImage --x64 --publish never",
+    "dist:mac-arm64": "electron-builder --mac dmg --arm64 --publish never",
+    "dist:mac-x64": "electron-builder --mac dmg --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "de.noosmedia.conpost",
+    "productName": "Conpost",
+    "artifactName": "Conpost-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json",
+      "build/tray.png",
+      "build/tray@2x.png"
+    ],
+    "extraResources": [
+      {
+        "from": "app-src",
+        "to": "app-src",
+        "filter": [
+          "**/*",
+          "!node_modules/**"
+        ]
+      },
+      {
+        "from": "app-src/node_modules",
+        "to": "app-src/node_modules",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "ffmpeg",
+        "to": "ffmpeg"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Conpost",
+      "language": "1031"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "build/icon.png",
+      "category": "Network",
+      "synopsis": "Social-Media-Zentrale: Inhalte planen und automatisch posten",
+      "executableName": "conpost",
+      "syncDesktopName": true
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "build/icon.png",
+      "category": "public.app-category.social-networking",
+      "identity": null
+    },
+    "dmg": {
+      "title": "Conpost ${version}"
+    }
+  },
+  "desktopName": "conpost.desktop"
+}
