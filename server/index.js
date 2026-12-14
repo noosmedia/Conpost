@@ -179,7 +179,11 @@ function listDir(p) {
     const gvfs = `/run/user/${process.getuid()}/gvfs`;
     for (const n of fs.readdirSync(gvfs)) places.push({ name: n.replace(/^smb-share:.*server=([^,]+).*share=([^,]+).*/, '$2 ($1)'), path: path.join(gvfs, n), net: true });
   } catch {}
-  for (const base of ['/media/' + os.userInfo().username, '/mnt']) {
+  if (process.platform === 'win32') {
+    // Windows: vorhandene Laufwerke C:, D:, …
+    for (const l of 'CDEFGHIJKLMNOPQRSTUVWXYZ') if (fs.existsSync(`${l}:\\`)) places.push({ name: `Laufwerk ${l}:`, path: `${l}:\\`, drive: true });
+  }
+  for (const base of ['/media/' + os.userInfo().username, '/mnt', '/Volumes']) {
     try { for (const n of fs.readdirSync(base)) places.push({ name: n, path: path.join(base, n), drive: true }); } catch {}
   }
   return { path: dir, parent: path.dirname(dir) !== dir ? path.dirname(dir) : null, dirs, files, places };
