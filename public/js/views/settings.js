@@ -2,12 +2,8 @@
 import { api, esc, icon, pf, toast, toastError, busy, relTime, dateTime, confirmDialog } from '../ui.js';
 import { store, loadState } from '../store.js';
 
-const PALETTES = [
-  { id: 'aurora', name: 'Aurora', colors: ['#8b5cf6', '#22d3ee', '#f472b6', '#fbbf24'] },
-  { id: 'sunset', name: 'Abendrot', colors: ['#f97316', '#f43f5e', '#ec4899', '#fde047'] },
-  { id: 'ocean', name: 'Ozean', colors: ['#3b82f6', '#2dd4bf', '#818cf8', '#a5f3fc'] },
-  { id: 'forest', name: 'Wald', colors: ['#10b981', '#a3e635', '#2dd4bf', '#fde68a'] },
-];
+import { appearanceOptions } from '../appearance.js';
+
 const MODELS = [
   ['claude-opus-5-5', 'Claude Opus 5.5 (Standard, beste Qualität)'],
   ['claude-sonnet-5-5', 'Claude Sonnet 5.5 (schnell, günstiger)'],
@@ -37,12 +33,7 @@ function render() {
   const s = store.state.settings;
   root.innerHTML = `<div class="st-grid">
   ${section('look', 'palette', 'Darstellung', 'Wird sofort übernommen', `
-    <div class="field"><label>Thema</label>
-      <div class="seg" id="stTheme">${[['dark', 'Dunkel', 'moon'], ['light', 'Hell', 'sun'], ['system', 'Wie System', 'monitor']].map(([k, l, ic]) => `<button data-th="${k}" class="${s.theme === k ? 'on' : ''}">${icon(ic)}${l}</button>`).join('')}</div></div>
-    <div class="field mt"><label>Farbwelt</label>
-      <div class="st-palettes">${PALETTES.map((p) => `<button class="st-pal ${s.palette === p.id ? 'on' : ''}" data-pal="${p.id}">
-        <span class="st-pal-prev" style="background:linear-gradient(135deg, ${p.colors[0]}, ${p.colors[2]} 55%, ${p.colors[3]})">${p.colors.map((c) => `<i style="background:${c}"></i>`).join('')}</span>
-        <span class="row"><b class="grow">${p.name}</b>${s.palette === p.id ? icon('check-circle') : ''}</span></button>`).join('')}</div></div>
+    ${appearanceOptions()}
     <label class="row st-line mt"><span class="grow"><b>Animationen</b><span class="muted small-t block">Bewegter Hintergrund, Einblendungen, hochzählende Zahlen</span></span><span class="switch"><input type="checkbox" id="stAnim" ${s.animations !== false ? 'checked' : ''}><span></span></span></label>
   `, 0)}
 
@@ -130,16 +121,6 @@ async function loadLog() {
 
 function bind() {
   root.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-th]');
-    if (t) {
-      try { await save({ theme: t.dataset.th }, 'Thema übernommen'); window.conpostApplyTheme?.(); render(); } catch (err) { toastError(err); }
-      return;
-    }
-    const p = e.target.closest('[data-pal]');
-    if (p) {
-      try { await save({ palette: p.dataset.pal }, 'Farbwelt übernommen'); window.conpostApplyTheme?.(); render(); } catch (err) { toastError(err); }
-      return;
-    }
     if (e.target.closest('#stKeyDel')) {
       if (!(await confirmDialog('Den gespeicherten Claude-API-Schlüssel entfernen? KI-Funktionen sind danach aus.', { ok: 'Entfernen', danger: true }))) return;
       try { await save({ aiKeyClear: true }, 'Schlüssel entfernt'); await loadState(); render(); } catch (err) { toastError(err); }
@@ -195,7 +176,6 @@ function bind() {
   root.addEventListener('change', async (e) => {
     const id = e.target.id;
     try {
-      if (id === 'stAnim') { await save({ animations: e.target.checked }, e.target.checked ? 'Animationen an' : 'Animationen aus'); window.conpostApplyTheme?.(); }
       if (id === 'stStats') await save({ statsIntervalMin: Number(e.target.value) });
       if (id === 'stComments') await save({ commentsIntervalMin: Number(e.target.value) });
       if (id === 'stDemo') {
@@ -216,6 +196,7 @@ export default {
 
   async render(view) {
     await loadState();
+    if (view.dataset.view !== 'settings') return;
     root = document.createElement('div');
     view.innerHTML = '';
     view.append(root);

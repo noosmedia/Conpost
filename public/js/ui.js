@@ -125,8 +125,8 @@ export const PF_COLORS = {
 };
 // Farben für Diagramme (gut unterscheidbar, auch bei dunklen Logos)
 export const PF_CHART = {
-  instagram: '#ec4899', tiktok: '#22d3ee', youtube: '#ef4444', facebook: '#3b82f6', pinterest: '#f43f5e', linkedin: '#0ea5e9',
-  x: '#a3a3a3', threads: '#d4d4d4', bluesky: '#38bdf8', mastodon: '#818cf8', telegram: '#2dd4bf',
+  instagram: '#ec4899', tiktok: 'var(--chart-tiktok)', youtube: '#ef4444', facebook: '#3b82f6', pinterest: '#f43f5e', linkedin: '#0ea5e9',
+  x: '#a3a3a3', threads: 'var(--chart-threads)', bluesky: '#38bdf8', mastodon: '#818cf8', telegram: '#2dd4bf',
 };
 export const PF_NAMES = {
   instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', pinterest: 'Pinterest', linkedin: 'LinkedIn',
@@ -140,7 +140,7 @@ export function pf(platform, size = '', tip = true) {
 export function avatar(account, size = '') {
   const initial = esc(((account?.name || account?.handle || '?').trim()[0] || '?').toUpperCase());
   const img = account?.avatar ? `<img src="${esc(account.avatar)}" alt="" loading="lazy" onerror="this.remove()">` : '';
-  return `<span class="avatar ${size}">${img || initial}${account?.platform ? pf(account.platform, 's', false) : ''}</span>`;
+  return `<span class="avatar ${size}">${initial}${img}${account?.platform ? pf(account.platform, 's', false) : ''}</span>`;
 }
 
 // ---------------------------------------------------------------- Server
@@ -353,16 +353,17 @@ export function menu(anchorOrEvent, items) {
     m.append(b);
   }
   document.body.append(m);
+  const scale = Number(document.documentElement.style.zoom) || 1;
   let x, y;
   if (anchorOrEvent instanceof MouseEvent && !anchorOrEvent.currentTarget?.getBoundingClientRect) { x = anchorOrEvent.clientX; y = anchorOrEvent.clientY; }
   else {
     const a = anchorOrEvent instanceof Event ? (anchorOrEvent.currentTarget || anchorOrEvent.target) : anchorOrEvent;
     const r = (a.closest ? a.closest('button') || a : a).getBoundingClientRect();
-    x = r.right - m.offsetWidth; y = r.bottom + 6;
+    x = r.right - m.offsetWidth * scale; y = r.bottom + 6 * scale;
     if (anchorOrEvent.type === 'contextmenu') { x = anchorOrEvent.clientX; y = anchorOrEvent.clientY; }
   }
-  x = Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8));
-  y = Math.min(y, innerHeight - m.offsetHeight - 8);
+  x = Math.max(8, Math.min(x / scale, innerWidth / scale - m.offsetWidth - 8));
+  y = Math.min(y / scale, innerHeight / scale - m.offsetHeight - 8);
   m.style.left = x + 'px';
   m.style.top = y + 'px';
   const off = (e) => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', off, true); } };
@@ -382,10 +383,11 @@ export function initTooltips() {
     const r = t.getBoundingClientRect();
     tip.classList.add('on');
     const tw = tip.offsetWidth, th = tip.offsetHeight;
-    let x = r.left + r.width / 2 - tw / 2;
-    let y = r.top - th - 8;
-    if (y < 6) y = r.bottom + 8;
-    tip.style.left = Math.max(6, Math.min(x, innerWidth - tw - 6)) + 'px';
+    const scale = Number(document.documentElement.style.zoom) || 1;
+    const x = (r.left + r.width / 2) / scale - tw / 2;
+    let y = r.top / scale - th - 8;
+    if (y < 6) y = r.bottom / scale + 8;
+    tip.style.left = Math.max(6, Math.min(x, innerWidth / scale - tw - 6)) + 'px';
     tip.style.top = y + 'px';
   });
   document.addEventListener('mouseout', (e) => {

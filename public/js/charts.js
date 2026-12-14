@@ -17,13 +17,19 @@ function smoothPath(pts) {
   if (pts.length === 1) return `M${pts[0][0]},${pts[0][1]}`;
   let d = `M${pts[0][0]},${pts[0][1]}`;
   for (let i = 0; i < pts.length - 1; i++) {
-    const [x0, y0] = pts[i - 1] || pts[i];
     const [x1, y1] = pts[i];
     const [x2, y2] = pts[i + 1];
-    const [x3, y3] = pts[i + 2] || pts[i + 1];
-    const t = 0.18;
-    const c1x = x1 + (x2 - x0) * t, c1y = y1 + (y2 - y0) * t;
-    const c2x = x2 - (x3 - x1) * t, c2y = y2 - (y3 - y1) * t;
+    // Waagerechte Tangenten an Extrempunkten verhindern erfundene Ausschläge.
+    const slope = j => {
+      const prev = pts[j - 1], cur = pts[j], next = pts[j + 1];
+      if (!prev || !next) return (y2 - y1) / (x2 - x1);
+      const left = (cur[1] - prev[1]) / (cur[0] - prev[0]);
+      const right = (next[1] - cur[1]) / (next[0] - cur[0]);
+      return left * right <= 0 ? 0 : 2 * left * right / (left + right);
+    };
+    const dx = (x2 - x1) / 3;
+    const c1x = x1 + dx, c1y = y1 + slope(i) * dx;
+    const c2x = x2 - dx, c2y = y2 - slope(i + 1) * dx;
     d += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
   }
   return d;
@@ -39,17 +45,20 @@ export function lineChart(container, opts) {
   const { labels = [], series = [], height = 260, area = true, format = compact, labelFormat = shortDay, yZero = true } = opts;
   const W = Math.max(container.clientWidth || 600, 280);
   const H = height;
-  const pad = { l: 46, r: 12, t: 12, b: 26 };
+  const pad = { l: 44, r: 20, t: 12, b: 26 };
   const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
   const all = series.flatMap((s) => s.values.filter((v) => v != null));
   if (!all.length) {
     container.innerHTML = `<div class="empty" style="padding:30px">Noch keine Daten für diesen Zeitraum.</div>`;
     return;
   }
-  let min = yZero ? 0 : Math.min(...all);
-  let max = Math.max(...all);
-  if (!yZero) { const span = max - min || max * 0.1 || 1; min = Math.max(0, min - span * 0.15); max = max + span * 0.1; }
-  max = yZero ? niceMax(max * 1.08) : max;
+  const low = Math.min(...all), high = Math.max(...all);
+  const span = Math.max(high - low, 1);
+  const bottom = yZero ? Math.min(0, low) : Math.max(0, low - span * .1);
+  const top = yZero ? Math.max(high, 0) : high + span * .1;
+  const step = Math.max(1, Math.ceil(niceMax((top - bottom) / 5)));
+  const min = Math.floor(bottom / step) * step;
+  const max = Math.max(min + step, Math.ceil(top / step) * step);
   const n = labels.length;
   const x = (i) => pad.l + (n <= 1 ? iw / 2 : (i / (n - 1)) * iw);
   const y = (v) => pad.t + ih - ((v - min) / (max - min || 1)) * ih;
@@ -58,17 +67,20 @@ export function lineChart(container, opts) {
   series.forEach((s, si) => {
     const pts = s.values.map((v, i) => (v == null ? null : [x(i), y(v)])).filter(Boolean);
     if (!pts.length) return;
+    if (pts.length <= 12) {
+      paths += pts.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="3.5" fill="${s.color}" stroke="var(--bg-1)" stroke-width="1.5"/>`).join('');
+    }
     const d = smoothPath(pts);
     const len = Math.round(pts.reduce((acc, p, i) => acc + (i ? Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0) * 1.15 + 50);
     if (area) {
       defs += `<linearGradient id="${id}g${si}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity="${series.length > 1 ? 0.22 : 0.38}"/><stop offset="1" stop-color="${s.color}" stop-opacity="0"/></linearGradient>`;
       paths += `<path class="area" d="${d} L${pts[pts.length - 1][0]},${pad.t + ih} L${pts[0][0]},${pad.t + ih} Z" fill="url(#${id}g${si})"/>`;
     }
-    paths += `<path class="line draw" d="${d}" stroke="${s.color}" style="--len:${len};animation-delay:${si * 120}ms;filter:drop-shadow(0 4px 10px ${s.color}55)"/>`;
+    paths += `<path class="line draw" d="${d}" stroke="${s.color}" style="--len:${len};animation-delay:${si * 120}ms;filter:drop-shadow(0 4px 10px color-mix(in srgb, ${s.color} 30%, transparent))"/>`;
   });
   // Raster
   let grid = '';
-  const ticks = 4;
+  const ticks = (max - min) / step;
   for (let i = 0; i <= ticks; i++) {
     const v = min + ((max - min) * i) / ticks;
     const yy = y(v);
@@ -106,8 +118,9 @@ export function lineChart(container, opts) {
       rows += `<div class="ct-row"><span class="ct-dot" style="background:${s.color}"></span>${esc(s.name)}<b style="margin-left:auto;padding-left:14px">${esc(num(v))}</b></div>`;
     });
     tip.innerHTML = `<div class="muted" style="margin-bottom:4px">${esc(opts.tipLabel ? opts.tipLabel(labels[i]) : labelFormat(labels[i]))}</div>${rows}`;
-    tip.style.left = (xx / W) * r.width + 'px';
-    tip.style.top = (topY / H) * r.height + 'px';
+    const half = tip.offsetWidth / 2;
+    tip.style.left = Math.max(half, Math.min(xx, W - half)) + 'px';
+    tip.style.top = Math.max(topY, tip.offsetHeight * 1.1) + 'px';
     tip.style.opacity = 1;
   });
   zone.addEventListener('mouseleave', () => { tip.style.opacity = 0; hl.style.opacity = 0; dots.forEach((d) => (d.style.opacity = 0)); });
@@ -147,8 +160,8 @@ export function barChart(container, opts) {
     const r = svgEl.getBoundingClientRect();
     const br = b.getBoundingClientRect();
     tip.innerHTML = `<div class="muted">${esc(labelFormat(labels[i]))}</div><b>${esc(num(values[i]))}</b>`;
-    tip.style.left = br.left - r.left + br.width / 2 + 'px';
-    tip.style.top = br.top - r.top + 'px';
+    tip.style.left = (br.left - r.left + br.width / 2) * W / r.width + 'px';
+    tip.style.top = (br.top - r.top) * H / r.height + 'px';
     tip.style.opacity = 1;
   });
   svgEl.addEventListener('mouseleave', () => (tip.style.opacity = 0));
@@ -183,7 +196,10 @@ export function donut(container, items, { size = 190, thickness = 22, centerLabe
 
 /** Mini-Kurve (für Kennzahl-Kacheln). Gibt SVG-HTML zurück. */
 export function sparkline(values, { color = 'var(--a2)', width = 160, height = 54, fill = true } = {}) {
-  const v = values.map((x) => (x == null ? null : Number(x)));
+  const start = values.findIndex(x => x != null);
+  const end = values.findLastIndex(x => x != null);
+  if (end <= start) return '';
+  const v = values.slice(start, end + 1);
   const vals = v.filter((x) => x != null);
   if (vals.length < 2) return '';
   const min = Math.min(...vals), max = Math.max(...vals);
@@ -191,7 +207,7 @@ export function sparkline(values, { color = 'var(--a2)', width = 160, height = 5
   v.forEach((val, i) => { if (val != null) pts.push([(i / (v.length - 1)) * width, height - 4 - ((val - min) / (max - min || 1)) * (height - 10)]); });
   const d = smoothPath(pts);
   const id = nid();
-  const len = Math.round(width * 1.6);
+  const len = Math.ceil(pts.reduce((d, p, i) => d + (i ? Math.abs(p[1] - pts[i - 1][1]) : 0), width));
   return `<svg class="chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" width="100%" height="100%">
     <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
     ${fill ? `<path class="area" d="${d} L${width},${height} L0,${height} Z" fill="url(#${id})"/>` : ''}

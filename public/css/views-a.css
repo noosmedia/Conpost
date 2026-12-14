@@ -1,24 +1,77 @@
 /* Bereichs-Stile (a): Übersicht & Statistiken */
 
 /* ---------- Übersicht: Kopf */
-.dash-hero { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; overflow: hidden; padding: 24px 26px;
-  background: linear-gradient(120deg, color-mix(in srgb, var(--a1) 22%, var(--panel)), color-mix(in srgb, var(--a3) 12%, var(--panel)) 60%, color-mix(in srgb, var(--a2) 14%, var(--panel))); }
-.dash-hero h2 { font-size: 25px; font-weight: 700; }
-.dash-hero p { margin: 4px 0 0; }
-.dash-hero p b { color: var(--text); }
-.dash-hero .dh-glow { position: absolute; width: 320px; height: 320px; right: -80px; top: -160px; border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--a3) 45%, transparent), transparent 70%); animation: dhPulse 7s ease-in-out infinite; pointer-events: none; }
-@keyframes dhPulse { 50% { transform: scale(1.25) translate(-30px, 20px); opacity: .7; } }
-.dash-hero > * { position: relative; }
-
-.dash-kpis .kpi { min-height: 138px; }
-.dash-row { grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); }
+.dash-hero {
+  isolation: isolate; overflow: hidden; padding: 24px 30px;
+  --zenith: color-mix(in srgb, var(--ink) 70%, var(--base));
+  --haze: color-mix(in srgb, var(--tone) 14%, var(--base));
+  background: linear-gradient(110deg, var(--haze), var(--zenith));
+}
+[data-theme=light] .dash-hero {
+  --haze: color-mix(in srgb, var(--tone) 18%, white);
+  --zenith: color-mix(in srgb, var(--tone) 75%, white);
+}
+.panorama { position: absolute; z-index: -1; height: 100%; width: auto; right: 0; top: 0; mask-image: linear-gradient(90deg, transparent, black 62%); }
+.no-panorama .panorama { display: none; }
+.no-panorama .dash-hero { background: linear-gradient(115deg, var(--haze), color-mix(in srgb, var(--a2) 12%, var(--bg-1))); }
+.hero-copy { max-width: 69%; }
+.dash-date { font-size: 13px; font-weight: 500; color: var(--text-2); }
+.dash-hero h2 { font-size: clamp(26px,3cqw,38px); line-height: 1.2; margin: 4px 0 17px; font-weight: 650; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.quick-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.quick-actions button { padding: 7px 11px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--text-2);
+  background: color-mix(in srgb, var(--bg-1) 63%, transparent); border: 1px solid var(--stroke); border-radius: 9px; font-size: 12.5px; }
+.quick-actions b { color: var(--text); font-weight: 650; }
+.quick-actions button i[data-icon] { width: 15px; height: 15px; margin-right: 3px; color: var(--a1); }
+.quick-actions button:hover { background: var(--bg-1); border-color: var(--a1); }
+.dash-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.dash-kpis .kpi { padding: 16px 18px; }
+.dash-kpis .kpi .k-ico { width: 31px; height: 31px; color: var(--k-color); background: color-mix(in srgb, var(--k-color) 13%, transparent); box-shadow: none; border-radius: 9px; }
+.dash-kpis .kpi .k-val { font-weight: 650; font-size: 33px; margin-top: 10px; }
+.dash-kpis .kpi .k-foot { min-height: 22px; font-size: 12px; flex-wrap: wrap; gap: 5px; }
+.dash-kpis .kpi .k-spark { width: 39%; right: 6%; bottom: 43px; height: 37px; opacity: .94; }
+.dash-row { grid-template-columns: minmax(0, 1.88fr) minmax(320px, 1fr); }
 .dash-row2 { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
-@media (max-width: 1280px) { .dash-row, .dash-row2 { grid-template-columns: 1fr; } }
+.trend-card { display: flex; flex-direction: column; }
+#dashMain { margin-block: auto; }
+#dashLegend { gap: 6px 12px; }
+#dashLegend button { font-size: 12px; padding: 3px; border: 0; background: transparent; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+#dashLegend button:hover { color: var(--text); }
+#dashLegend button[aria-pressed=false] { text-decoration: line-through; opacity: .55; }
+#dashLegend .lg { border-radius: 50%; }
+#dashDonut > .row { flex-direction: column; gap: 15px !important; }
+#dashDonut .col { width: 100%; gap: 5px !important; }
+#dashDonut .col .row { font-variant-numeric: tabular-nums; }
+#metricSeg button { font-size: 12px; padding-inline: 10px; }
+@container main (max-width: 1010px) {
+  .dash-row, .dash-row2 { grid-template-columns: minmax(0,1fr); }
+  #dashDonut > .row { flex-direction: row; }
+  #dashDonut .col { width: min(52%, 340px); }
+  .dash-kpis .kpi { padding: 14px; }
+  .dash-kpis .kpi .k-top { gap: 6px; }
+  .panorama { right: -72px; mask-image: linear-gradient(90deg, transparent 26%, black 70%); }
+}
+@container main (max-width: 860px) {
+  .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-hero { padding: 18px; }
+  .hero-copy { max-width: 100%; }
+}
+@container main (max-width: 660px) {
+  .panorama { right: -110px; mask-image: linear-gradient(90deg, transparent 45%, black 74%); }
+  .quick-actions button { font-size: 12px; padding: 6px 8px; }
+  .dash-kpis .kpi .k-spark { width: 31%; }
+  .dash-kpis .kpi .k-ico { width: 25px; height: 25px; }
+  #metricSeg button { padding-inline: 7px; }
+  .trend-card .card-head .right { margin: 0; }
+}
+@container main (max-width: 450px) {
+  .dash-kpis { grid-template-columns: minmax(0,1fr); }
+  .panorama { opacity: .45; }
+  #dashDonut .col { width: 100%; }
+}
 
 /* ---------- Kanal-Karten */
-.acc-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-.acc-card { padding: 16px 18px; overflow: hidden; }
+.acc-grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.acc-card { text-align: left; padding: 16px; overflow: hidden; }
 .acc-card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--pc); opacity: .9; }
 .acc-card::after { content: ''; position: absolute; width: 160px; height: 160px; right: -60px; top: -70px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--pc) 28%, transparent), transparent 70%); pointer-events: none; }
 .acc-num { display: flex; align-items: baseline; gap: 8px; margin-top: 14px; }
@@ -88,10 +141,6 @@
 .views-cell .vbar { height: 3px; border-radius: 3px; background: var(--grad-cool); max-width: 100%; }
 .posts-table td { padding-top: 8px; padding-bottom: 8px; }
 
-/* Mini-Kurven in den Kennzahlen: dezent hinter dem Text */
-.dash-kpis .kpi .k-spark { width: 48%; height: 58px; opacity: .75; }
-.dash-kpis .kpi .k-top, .dash-kpis .kpi .k-val, .dash-kpis .kpi .k-foot { position: relative; z-index: 1; }
-.dash-kpis .kpi .k-foot span:last-child { max-width: 62%; }
 .acc-num b { white-space: nowrap; }
 .acc-num { flex-wrap: wrap; }
 .tp-stats { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; font-size: 12px; }

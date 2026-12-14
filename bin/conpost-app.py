@@ -125,6 +125,16 @@ def main():
         view = WebKit2.WebView.new_with_settings(ws)
         view.set_background_color(Gdk.RGBA(0.03, 0.02, 0.1, 1))
 
+        # Echter Seitenzoom hält Schrift, Dialoge und Media Queries im selben Maßstab.
+        def on_zoom(manager, result):
+            value = result.get_js_value()
+            if value.is_number() and 70 <= value.to_double() <= 150:
+                view.set_zoom_level(value.to_double() / 100)
+
+        manager = view.get_user_content_manager()
+        manager.connect("script-message-received::conpostZoom", on_zoom)
+        manager.register_script_message_handler("conpostZoom")
+
         def open_external(uri):
             try:
                 Gtk.show_uri_on_window(win, uri, Gtk.get_current_event_time())

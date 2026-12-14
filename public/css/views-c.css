@@ -65,7 +65,7 @@
 .cw-dh span { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-3); font-weight: 600; }
 .cw-dh b { font-family: var(--font-head); font-size: 19px; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; }
 .cw-dh.today b { background: var(--grad-cool); color: #fff; box-shadow: 0 8px 20px -8px var(--a2); }
-.cw-body { display: grid; grid-template-columns: 58px repeat(7, minmax(0, 1fr)); max-height: calc(100vh - 290px); overflow-y: auto; }
+.cw-body { display: grid; grid-template-columns: 58px repeat(7, minmax(0, 1fr)); max-height: calc(100vh / var(--scale, 1) - 290px); overflow-y: auto; }
 .cw-hours span { height: 64px; display: block; font-size: 11px; color: var(--text-3); text-align: right; padding: 4px 8px 0 0; border-bottom: 1px solid var(--stroke); }
 .cw-col { position: relative; border-left: 1px solid var(--stroke); }
 .cw-col.today { background: color-mix(in srgb, var(--a2) 5%, transparent); }
@@ -79,9 +79,9 @@
 
 /* ============================================================ Warteschlange */
 .q-top { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
-@media (max-width: 1280px) { .q-top { grid-template-columns: 1fr; } }
+@container window (max-width: 1280px) { .q-top { grid-template-columns: 1fr; } }
 .wp-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
-@media (max-width: 1100px) { .wp-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container window (max-width: 1100px) { .wp-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .wp-day { background: var(--glass); border: 1px solid var(--stroke); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; transition: border-color .2s; }
 .wp-day:hover { border-color: var(--stroke-2); }
 .wp-day.today { border-color: color-mix(in srgb, var(--a2) 55%, transparent); background: color-mix(in srgb, var(--a2) 7%, var(--glass)); }
@@ -130,7 +130,7 @@
 .wl-main h2 { font-size: 30px; font-weight: 750; margin-bottom: 6px; }
 .wl-logo { width: 96px; height: 96px; border-radius: 28px; box-shadow: 0 20px 50px -14px color-mix(in srgb, var(--a3) 80%, transparent); animation: float 5s ease-in-out infinite; flex: none; }
 .wl-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
-@media (max-width: 1100px) { .wl-steps { grid-template-columns: 1fr; } .wl-main { flex-direction: column; } }
+@container window (max-width: 1100px) { .wl-steps { grid-template-columns: 1fr; } .wl-main { flex-direction: column; } }
 .wl-step { position: relative; display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 16px; background: var(--glass); border: 1px solid var(--stroke); }
 .wl-step > i[data-icon] { width: 26px; height: 26px; color: var(--a2); flex: none; }
 .wl-step b { display: block; font-size: 14px; }
@@ -183,7 +183,7 @@
 .pfc-foot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; position: relative; }
 
 .connect-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-@media (max-width: 760px) { .connect-grid { grid-template-columns: 1fr; } }
+@container window (max-width: 760px) { .connect-grid { grid-template-columns: 1fr; } }
 .cg-steps { padding: 16px 18px; border-radius: 18px; background: var(--glass); border: 1px solid var(--stroke); }
 .cg-form { gap: 14px; }
 .setup-steps { counter-reset: st; list-style: none; padding: 0; margin: 0 0 14px; display: flex; flex-direction: column; gap: 10px; }

@@ -30,7 +30,13 @@ geplante Beiträge werden also auch gepostet, wenn das Fenster zu ist (der Rechn
 | **Kommentare** | alle Kommentare aller Kanäle an einem Ort · Stimmung (Lob, Frage, Kritik) · antworten · KI-Antwortvorschlag |
 | **Automatik** | Regeln für Auto-Antworten (Schlagwörter, Fragen, Lob, Kritik) mit Vorlage oder KI-Antwort, ausblenden, erledigen |
 | **Kanäle** | Konten verbinden · Schritt-für-Schritt-Anleitung je Plattform · Status und Abgleich |
-| **Allgemein** | Hell- und Dunkelmodus · 4 Farbwelten · animierter Hintergrund (abschaltbar) · Beispieldaten zum Ausprobieren · `Strg+N` neuer Beitrag · `Strg+B` Seitenleiste |
+| **Allgemein** | Hell, dunkel oder wie das System · 9 Farbwelten · optionales Bergpanorama · Ansichtsgröße 70–150 % · animierter Hintergrund (abschaltbar) · Beispieldaten zum Ausprobieren · `Strg+N` neuer Beitrag · `Strg+B` Seitenleiste |
+
+## Darstellung
+
+Über das Palettensymbol oben rechts oder **Einstellungen → Darstellung** wählst du Farbwelt, Modus, Panorama und Ansichtsgröße. Die fünf Direktstufen reichen von 80 bis 120 %. Mit `Strg` und `+` oder `-` erreichst du weitere Stufen von 70 bis 150 %. `Strg+0` stellt die ursprüngliche Größe wieder her. Zoom und Panorama merkt sich Conpost pro Gerät und Browserprofil.
+
+Auf der Übersicht öffnen die Schaltflächen unter der Begrüßung Kalender, Entwürfe und Kommentare. Ein Klick auf eine Plattform in der Diagrammlegende blendet ihre Kurve aus oder wieder ein. Die Zeitachse reicht innerhalb des gewählten Zeitraums vom ersten bis zum letzten vorhandenen Messwert.
 
 ## Kanäle verbinden – wichtig zu wissen
 

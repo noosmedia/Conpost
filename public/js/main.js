@@ -1,5 +1,6 @@
 // Conpost – Start, Navigation, Rahmen
-import { icon, setIcon, esc, api, toast, toastError, initTooltips, debounce, uploadFile } from './ui.js';
+import { icon, esc, api, toast, toastError, initTooltips, debounce, uploadFile } from './ui.js';
+import { initAppearance } from './appearance.js';
 import { ring, animateRings } from './charts.js';
 import { store, loadState, loadPlatforms, loadAccounts, connectEvents, onServerEvent } from './store.js';
 
@@ -32,7 +33,7 @@ function renderNav() {
   const c = store.state?.counts || {};
   navEl.innerHTML = NAV.map((n) => n.section
     ? `<div class="nav-section">${esc(n.section)}</div>`
-    : `<a href="#/${n.id}" data-id="${n.id}" class="${current?.id === n.id ? 'active' : ''}" data-tip-c="${esc(n.label)}">${icon(n.icon)}<span class="nav-label">${esc(n.label)}</span>${n.badge && c[n.badge] ? `<span class="badge ${n.badge === 'failed' ? 'bad' : ''}">${c[n.badge]}</span>` : ''}</a>`).join('');
+    : `<a href="#/${n.id}" data-id="${n.id}" aria-label="${esc(n.label)}" class="${current?.id === n.id ? 'active' : ''}" data-tip-c="${esc(n.label)}">${icon(n.icon)}<span class="nav-label">${esc(n.label)}</span>${n.badge && c[n.badge] ? `<span class="badge ${n.badge === 'failed' ? 'bad' : ''}">${c[n.badge]}</span>` : ''}</a>`).join('');
   // Tooltips nur, wenn eingeklappt
   navEl.querySelectorAll('a').forEach((a) => { if (app.classList.contains('collapsed')) a.dataset.tip = a.dataset.tipC; else delete a.dataset.tip; });
 }
@@ -41,7 +42,7 @@ function renderSideFoot() {
   const n = store.state?.counts?.accounts || 0;
   const total = store.platforms?.order?.length || 11;
   document.getElementById('sideFoot').innerHTML = `<div class="sf-card" data-tip="${n} von ${total} Plattformen verbunden">
-    <span class="sf-ring">${ring(Math.min(1, n / Math.max(1, Math.min(total, 6))), { size: 40, thickness: 5, label: String(n) })}</span>
+    <span class="sf-ring">${ring(Math.min(1, n / Math.max(1, total)), { size: 40, thickness: 5, label: String(n) })}</span>
     <div class="sf-text"><b>${n} ${n === 1 ? 'Kanal' : 'Kanäle'} verbunden</b><span><span class="dot-live"></span> Automatik läuft</span></div></div>`;
   animateRings(document.getElementById('sideFoot'));
 }
@@ -66,19 +67,24 @@ export async function refreshAll() {
 }
 window.conpostRefresh = refreshAll;
 
+let navigation = 0;
 async function show(id, params = {}, keepScroll = false) {
   if (!NAV.some((n) => n.id === id)) id = 'dashboard';
+  const version = ++navigation;
   const scroll = keepScroll ? viewEl.scrollTop : 0;
   try { current?.mod?.destroy?.(); } catch {}
   let mod;
   try {
     mod = (await import(`./views/${id}.js`)).default;
   } catch (e) {
+    if (version !== navigation) return;
     console.error(e);
     viewEl.innerHTML = `<div class="card"><h3>Dieser Bereich konnte nicht geladen werden.</h3><p class="muted">${esc(e.message)}</p></div>`;
     return;
   }
+  if (version !== navigation) return;
   current = { id, mod, params };
+  viewEl.dataset.view = id;
   renderNav();
   document.getElementById('pageTitle').textContent = mod.title || '';
   document.getElementById('pageSub').textContent = mod.sub || '';
@@ -87,8 +93,10 @@ async function show(id, params = {}, keepScroll = false) {
   if (!keepScroll) viewEl.innerHTML = '';
   try {
     await mod.render(viewEl, params);
+    if (version !== navigation) return;
     mod.actions && mod.actions(ta, params);
   } catch (e) {
+    if (version !== navigation) return;
     console.error(e);
     viewEl.innerHTML = `<div class="card"><h3>Fehler beim Laden</h3><p class="muted">${esc(e.message)}</p></div>`;
   }
@@ -116,19 +124,6 @@ export async function openComposer(opts = {}) {
 window.conpostCompose = openComposer;
 
 // ---------------------------------------------------------------- Thema
-function applyTheme() {
-  const s = store.state?.settings || {};
-  const t = s.theme || 'dark';
-  const dark = t === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : t !== 'light';
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.documentElement.dataset.palette = s.palette || 'aurora';
-  document.documentElement.classList.toggle('no-anim', s.animations === false);
-  try { localStorage.setItem('conpost-theme', t); localStorage.setItem('conpost-palette', s.palette || 'aurora'); } catch {}
-  setIcon(document.getElementById('themeBtn'), dark ? 'sun' : 'moon');
-}
-window.conpostApplyTheme = applyTheme;
-
-// ---------------------------------------------------------------- Ziehen & Ablegen überall → Mediathek
 function initGlobalDrop() {
   let depth = 0;
   window.addEventListener('dragenter', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { depth++; document.body.classList.add('dragging'); } });
@@ -161,19 +156,26 @@ async function boot() {
     viewEl.innerHTML = `<div class="card"><h3>Keine Verbindung zum Server</h3><p class="muted">${esc(e.message)}</p></div>`;
     return;
   }
-  applyTheme();
-  if (store.state.settings.sidebarCollapsed) app.classList.add('collapsed');
+  initAppearance();
+  app.classList.toggle('collapsed', !!store.state.settings.sidebarCollapsed);
+  app.addEventListener('click', event => {
+    if (app.classList.contains('compact-nav') && !app.classList.contains('collapsed')
+        && event.target.closest('.nav a, #createBtn, .main')) toggleSidebar();
+  });
+  const onWidth = () => {
+    const narrow = app.clientWidth <= 980;
+    if (narrow === app.classList.contains('compact-nav')) return;
+    app.classList.toggle('compact-nav', narrow);
+    app.classList.toggle('collapsed', narrow || !!store.state.settings.sidebarCollapsed);
+    renderNav();
+  };
+  new ResizeObserver(onWidth).observe(app);
+  onWidth();
   renderSideFoot();
   renderDemoBanner();
 
   document.getElementById('createBtn').onclick = () => openComposer();
   document.getElementById('collapseBtn').onclick = toggleSidebar;
-  document.getElementById('themeBtn').onclick = async () => {
-    const dark = document.documentElement.dataset.theme === 'dark';
-    const r = await api('/api/settings', { method: 'PUT', body: { theme: dark ? 'light' : 'dark' } });
-    store.state.settings = r.settings;
-    applyTheme();
-  };
   document.getElementById('syncBtn').onclick = async (e) => {
     const b = e.currentTarget;
     b.querySelector('i').classList.add('spin');
@@ -222,7 +224,10 @@ async function boot() {
 async function toggleSidebar() {
   app.classList.toggle('collapsed');
   renderNav();
-  api('/api/settings', { method: 'PUT', body: { sidebarCollapsed: app.classList.contains('collapsed') } }).catch(() => {});
+  if (!app.classList.contains('compact-nav')) {
+    store.state.settings.sidebarCollapsed = app.classList.contains('collapsed');
+    api('/api/settings', { method: 'PUT', body: { sidebarCollapsed: store.state.settings.sidebarCollapsed } }).catch(toastError);
+  }
   setTimeout(() => window.dispatchEvent(new Event('resize')), 380);
 }
 
