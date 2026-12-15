@@ -21,7 +21,8 @@ mkdir -p "$OPT/bin" "$OPT/assets" "$PKG/DEBIAN" "$PKG/usr/bin" \
 
 # Programmdateien
 cp -r "$ROOT/server" "$ROOT/public" "$OPT/"
-cp "$ROOT/package.json" "$OPT/"
+cp "$ROOT/package.json" "$ROOT/LICENSE" "$OPT/"
+mkdir -p "$PKG/usr/share/doc/conpost" && cp "$ROOT/LICENSE" "$PKG/usr/share/doc/conpost/copyright"
 cp "$ROOT/bin/conpost" "$ROOT/bin/conpost-app.py" "$OPT/bin/"
 cp "$ROOT/assets/conpost-icon.svg" "$ROOT/assets/icon.svg" "$OPT/assets/"
 

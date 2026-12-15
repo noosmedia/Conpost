@@ -15,7 +15,7 @@ mkdir -p app-src/assets ffmpeg ffmpeg-dl
 
 # Programmdateien
 cp -r "$ROOT/server" "$ROOT/public" app-src/
-cp "$ROOT/package.json" app-src/
+cp "$ROOT/package.json" "$ROOT/LICENSE" app-src/
 cp "$ROOT/assets/conpost-icon.svg" "$ROOT/assets/icon.svg" app-src/assets/
 cp build/icon.png app-src/assets/conpost-icon.png
 
