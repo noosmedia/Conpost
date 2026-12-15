@@ -5,6 +5,7 @@
   "description": "Conpost – Social-Media-Zentrale",
   "author": "noosmedia",
   "homepage": "https://github.com/noosmedia/conpost",
+  "license": "MIT",
   "private": true,
   "main": "main.cjs",
   "scripts": {

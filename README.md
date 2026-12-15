@@ -4,8 +4,39 @@
 
 Deine Social-Media-Zentrale: Inhalte **importieren, planen und automatisch posten** – auf Instagram, TikTok, YouTube, Facebook,
 Pinterest, LinkedIn, X, Threads, Bluesky, Mastodon und Telegram. Mit Übersicht, Statistiken, Kommentar-Posteingang und Auto-Antworten.
+Für Linux, Windows und macOS.
 
-## Starten
+![Conpost im Rundgang: Übersicht, Statistiken, Kalender, Beiträge, Warteschlange, Mediathek, Kommentare, Automatik, Kanäle und alle Farbwelten](docs/bilder/conpost-rundgang.gif)
+
+## Bilder
+
+Alle Bilder zeigen die eingebauten Beispieldaten – Kanäle, Zahlen und Kommentare sind erfunden.
+
+| | |
+|---|---|
+| ![Übersicht in Aurora, dunkel](docs/bilder/uebersicht-aurora-dunkel.png)<br>Übersicht – Aurora, dunkel | ![Statistiken in Ozean, dunkel](docs/bilder/statistiken-ozean-dunkel.png)<br>Statistiken – Ozean, dunkel |
+| ![Kalender in Fjord, hell](docs/bilder/kalender-fjord-hell.png)<br>Kalender – Fjord, hell | ![Beiträge in Iris, hell](docs/bilder/beitraege-iris-hell.png)<br>Beiträge – Iris, hell |
+| ![Beitrag bearbeiten in Aurora, hell](docs/bilder/beitrag-bearbeiten-aurora-hell.png)<br>Beitrag bearbeiten mit Vorschau – Aurora, hell | ![Warteschlange in Wald, dunkel](docs/bilder/warteschlange-wald-dunkel.png)<br>Warteschlange – Wald, dunkel |
+| ![Mediathek in Düne, hell](docs/bilder/mediathek-duene-hell.png)<br>Mediathek – Düne, hell | ![Kommentare in Abendrot, dunkel](docs/bilder/kommentare-abendrot-dunkel.png)<br>Kommentare – Abendrot, dunkel |
+| ![Automatik in Graphit, dunkel](docs/bilder/automatik-graphit-dunkel.png)<br>Automatik mit Regeln – Graphit, dunkel | ![Kanäle in Mitternacht, dunkel](docs/bilder/kanaele-mitternacht-dunkel.png)<br>Kanäle – Mitternacht, dunkel |
+
+## Herunterladen
+
+Die fertigen Programmdateien liegen bei den [Releases](https://github.com/noosmedia/Conpost/releases/latest):
+
+| System | Datei | Installation |
+|---|---|---|
+| **Windows** | `Conpost-…-win-x64.exe` | Ausführen und dem Einrichtungsassistenten folgen. Windows warnt eventuell, weil das Programm nicht kostenpflichtig zertifiziert ist: „Weitere Informationen“ → „Trotzdem ausführen“. |
+| **macOS** (Apple-Chip, M1 und neuer) | `Conpost-…-mac-arm64.dmg` | Öffnen und Conpost in den Programme-Ordner ziehen. Beim ersten Start: Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“ (nicht bei Apple beglaubigt). |
+| **macOS** (Intel) | `Conpost-…-mac-x64.dmg` | wie oben |
+| **Linux** (Debian, Ubuntu, Mint) | `conpost_…_amd64.deb` | `sudo apt install ./conpost_…_amd64.deb` |
+| **Linux** (alle anderen) | `Conpost-…-linux-x86_64.AppImage` | `chmod +x Conpost-…-linux-x86_64.AppImage` und starten |
+
+Alle Dateien bringen alles mit, was Conpost braucht (Node.js und ffmpeg; beim .deb-Paket kommen ffmpeg, GTK und WebKit über die
+Paketverwaltung). Damit geplante Beiträge auch bei geschlossenem Fenster gepostet werden, läuft Conpost im Hintergrund weiter
+(Symbol neben der Uhr) und startet beim Anmelden.
+
+## Selbst bauen (Linux, aus dem Quellcode)
 
 ```bash
 npm install                # einmalig
@@ -74,3 +105,7 @@ KI-Funktionen (optional) nutzen die Claude-API mit deinem eigenen API-Schlüssel
 dein Anthropic-Konto abgerechnet.
 
 Benötigt: Node.js ≥ 22.5, ffmpeg/ffprobe, Python 3 mit GTK3/WebKit2GTK 4.1 (sonst Chrome/Chromium im App-Modus).
+
+## Lizenz
+
+[MIT](LICENSE) – frei nutzbar, veränderbar und weitergebbar.
